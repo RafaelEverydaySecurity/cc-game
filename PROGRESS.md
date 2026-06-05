@@ -1,0 +1,745 @@
+# cc-game Progress
+
+---
+
+## Project Complete
+
+**cc-game v1.0.0** — All 7 phases complete. 62/62 smoke tests passing. Demo ready.
+
+```
+uvicorn main:app --reload
+# then: http://localhost:8000/docs
+```
+
+## Current Status
+
+| Phase | Name | Status |
+|-------|------|--------|
+| 1 | Basic Infrastructure | ✅ Complete |
+| 2 | Agent Models & Seed Data | ✅ Complete |
+| 3a | Authorization Flow | ✅ Complete — verified working |
+| 3b | Capture & Void | ✅ Complete — verified working |
+| 3c | Clearing & Settlement | ✅ Complete — verified working |
+| 4 | Scoring & Game Mechanics | ✅ Complete — verified working |
+| 5a | Random Events | ✅ Complete — verified working |
+| 5b | Game Loop | ✅ Complete — verified working |
+| 5c | Leaderboard | ✅ Complete — verified working |
+| 5d | Enhanced Business Logic | ✅ Complete — verified working |
+| 5e | Stats and Polish | ✅ Complete — verified working |
+| 6 | Disputes and Chargebacks | ✅ Complete — verified working |
+| 7 | Final Polish and Demo Ready | ✅ Complete — verified working |
+
+**Last completed:** Phase 7 — Final Polish and Demo Ready, verified 2026-06-05.
+
+**What was verified in Phase 5a:**
+- `suspicious_activity` consumer event fires, skips the issuer pipeline, returns `"event": {...}` and declines with -5 pts
+- All endpoints return `"event": {...}` or `"event": null`
+- `state.event_log` accumulates events across all phases
+- Full lifecycle (authorize → capture → clear → settle) completes cleanly with event field in every response
+- Score history reflects event points correctly alongside lifecycle points
+
+---
+
+## Completed Phases
+
+### Phase 1 — Basic Infrastructure
+
+**What was built:**
+- `main.py` — FastAPI app entry point; `lifespan` hook calls `seed()` on startup; mounts all three routers
+- `requirements.txt` — pinned dependencies: `fastapi`, `uvicorn[standard]`, `pydantic`
+
+**Endpoints:**
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/health` | Returns `{"status":"ok","service":"cc-game"}` |
+
+---
+
+### Phase 2 — Agent Models & Seed Data
+
+**What was built:**
+- `models/agents.py` — Pydantic models: `BillingAddress`, `Consumer`, `Merchant`, `MDR`, `Acquirer`, `AssessmentFee`, `Network`, `ConsumerAccount`, `Issuer`
+- `models/transaction.py` — `Transaction` model with all fields
+- `data/seed.py` — `GameState` singleton; `seed()` and `reset()` populate 2 consumers, 2 merchants, 1 acquirer, 1 network, 1 issuer
+- `agents/` — stub function signatures for all five agents
+
+**Endpoints:**
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/game/state` | Full snapshot of all agents and transactions |
+| GET | `/game/state/consumers` | Consumer accounts with available credit |
+| GET | `/game/state/merchants` | Merchant accounts with chargeback ratios and funded balance |
+| GET | `/game/state/issuer` | Issuer accounts, open holds, posted transactions |
+| POST | `/game/reset` | Wipe all state and reseed |
+
+---
+
+### Phase 3a — Authorization Flow
+
+**What was built:**
+- `agents/consumer.py` — `validate_token`, `get_consumer_by_token`, `record_purchase`
+- `agents/merchant.py` — `validate_merchant`, `add_authorized_transaction`
+- `agents/acquirer.py` — `validate_acquirer`, `get_issuer_route`, `get_bin_from_token`, `calculate_mdr`
+- `agents/network.py` — `route_to_issuer`, `calculate_interchange`, `calculate_assessment`, `log_transaction`
+- `agents/issuer.py` — `get_account_by_token`, `authorize` (the only approve/decline decision-maker)
+
+**Issuer authorization pipeline (in order):**
+1. Card token lookup
+2. Card status check (blocked/expired/lost/stolen → decline)
+3. Available credit check (< amount → code 51)
+4. Velocity check (≥ 5 authorized transactions in last 24h → code 65)
+5. Fraud score check (> 0.85 → code 05)
+6. Approve: generate `auth_code`, place hold, record to issuer
+
+**Endpoints:**
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/transactions/authorize` | Full 5-agent authorization pipeline |
+
+---
+
+### Phase 3b — Capture & Void
+
+**What was built:**
+- `agents/merchant.py` — `capture_transaction`: appends `transaction_captured` audit entry
+- `agents/issuer.py` — `release_hold`: removes hold from `authorization_holds`, restores `available_credit`
+
+**Endpoints:**
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/transactions/{id}/capture` | Validates `status == "authorized"` and hold not expired; sets `status = "captured"` |
+| POST | `/transactions/{id}/void` | Validates `status == "authorized"`; releases hold; sets `status = "voided"` |
+
+---
+
+### Phase 3c — Clearing & Settlement
+
+**What was built:**
+- `models/transaction.py` — added `interchange_fee`, `assessment_fee`, `mdr_fee`, `merchant_payout` as `Optional[float]`
+- `models/agents.py` — added `account_balance: float = 0.0` to `Merchant`
+- `agents/issuer.py` — `post_transaction`: removes hold, increments `current_balance`, appends to `posted_transactions`
+- `agents/acquirer.py` — `fund_merchant`: credits `merchant.account_balance` with net payout
+- `routers/transactions.py` — `clearing_router` added alongside the existing `router`
+
+**Endpoints:**
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/batch/clear` | Clears all `captured` transactions; calculates interchange and assessment fees; calls `issuer.post_transaction`; sets `status = "cleared"` |
+| POST | `/settlement/run` | Settles all `cleared` transactions; calculates MDR fee and merchant payout; calls `acquirer.fund_merchant`; sets `status = "settled"`; returns net positions |
+
+**Fee structure verified:**
+- Interchange: per MCC (5734 → 2.1%, 5812 → 1.9%, default → 2.0%)
+- Assessment: 0.14% + $0.0195/txn
+- MDR: 2.8% + $0.10/txn (interchange_plus model)
+- Merchant payout: amount − MDR fee
+
+---
+
+### Phase 4 — Scoring & Game Mechanics
+
+**What was built:**
+- `agents/scoring.py` — `get_rank(score)` and `award_points(action, points, reason, state)`
+- `data/seed.py` — added `score: int = 0` and `score_history: list[dict] = []` to `GameState`
+- `routers/game.py` — added `/game/start` and `/game/score`
+- All transaction endpoints integrated with scoring
+
+**Scoring rules:**
+| Action | Points |
+|--------|--------|
+| Authorization approved | +10 |
+| Authorization declined (fraud / velocity) | -5 |
+| Authorization declined (other) | -2 |
+| Capture within 24h of authorization | +5 |
+| Capture within 7-day window | +2 |
+| Wrong status attempt (capture/void on wrong status) | -1 |
+| Void (clean cancellation) | +2 |
+| Batch clear | +15 |
+| Settlement | +20 |
+
+**Rank thresholds:**
+| Score | Rank |
+|-------|------|
+| < 0 | Flagged Account |
+| 0–49 | Junior Analyst |
+| 50–149 | Payment Processor |
+| 150–299 | Senior Analyst |
+| 300–499 | Risk Manager |
+| 500+ | Chief Payments Officer |
+
+**Endpoints:**
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/game/start` | Wipe all state, reseed, start new game |
+| GET | `/game/score` | Current score, rank, full history, transaction stats |
+
+---
+
+### Phase 5a — Random Events
+
+**What was built:**
+- `agents/events.py` — four `check_*` functions (consumer, merchant, network, issuer); each rolls `random.random()` once, returns at most one event dict, calls `scoring_agent.award_points()`, appends to `state.event_log`
+- `data/seed.py` — added `event_log: list[dict] = []` to `GameState`; reset to `[]` on `seed()`
+- `routers/transactions.py` — events integrated into all four lifecycle endpoints; every response now includes `"event": {...}` or `"event": null`
+
+**Verified working 2026-06-05:**
+- Consumer events fire correctly on `/transactions/authorize`
+- `suspicious_activity` immediately declines and skips the issuer pipeline
+- `big_spender` multiplies `transaction.amount × 1.5` before the issuer credit check
+- Capture, clear, and settle all return the `"event"` field
+- `terminal_error` reverts `status` from `captured` back to `authorized` and returns 400
+- `interchange_spike` doubles all `interchange_fee` values in the batch response
+- `smooth_processing` zeroes all fees
+- Score history correctly reflects event points interleaved with lifecycle points
+
+---
+
+## Phase 5 Progress
+
+### 5a — Random Events ✅ Complete
+
+Twelve events implemented across four lifecycle phases. See **Random Events System** section below for full details.
+
+### 5b — Game Loop 🔧 Implemented — pending verification
+
+**What was built:**
+- `agents/game_loop.py` — `run_loop(rounds, speed, state)` async function; runs the full lifecycle (authorize → capture → clear → settle) per round; fires consumer/merchant/network/issuer events at each stage; retries capture up to 3x on `terminal_error`; stops early if score drops below −50
+- `routers/game_loop.py` — `POST /game/loop/run`; validates rounds (1–20) and speed (`fast`/`slow`); mounts under `/game` prefix
+- `main.py` — `game_loop_router` mounted
+- `test_phase5b.ps1` — 7 flat tests covering 3-round run, 5-round run, score checks, and two validation 400s
+
+**Endpoint:**
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/game/loop/run` | Run N rounds of the full lifecycle automatically |
+
+**Request body:**
+```json
+{ "rounds": 5, "speed": "fast" }
+```
+
+**Response:**
+```json
+{
+  "rounds_completed": 5,
+  "rounds_requested": 5,
+  "total_score_change": 245,
+  "final_score": 245,
+  "final_rank": "Senior Analyst",
+  "game_over": false,
+  "game_over_reason": null,
+  "round_results": [...]
+}
+```
+
+**Business rules:**
+- `rounds` must be 1–20; returns 400 outside this range
+- `speed` must be `"fast"` or `"slow"`; returns 400 otherwise
+- `"slow"` adds 0.5s `asyncio.sleep` between rounds
+- Declined rounds (any cause) are recorded and the loop continues
+- Capture retries up to 3x on `terminal_error`; voids and records as declined if all fail
+- Score < −50 triggers `game_over: true` and stops the loop immediately
+- Per-round scoring: auth +10, capture +5, clear +15, settle +20 (same as manual lifecycle)
+- Events fire at each stage; `round_results[i].event` reports the last event that fired in that round
+
+### 5c — Leaderboard ✅ Complete — verified working 2026-06-05
+
+**What was built:**
+- `data/seed.py` — added `leaderboard: list[dict] = []` to `GameState`; reset to `[]` on `seed()`
+- `routers/game.py` — two new endpoints; imports updated to add `datetime`, `HTTPException`, `BaseModel`
+- `test_phase5c.ps1` — 8 flat tests
+
+**Endpoints:**
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/game/leaderboard/submit` | Submit current score under a player name |
+| GET | `/game/leaderboard` | Top 10 entries sorted by score descending |
+
+**Business rules:**
+- `player_name` stripped of whitespace; empty after strip → 400
+- `player_name` max 20 characters → 400 if exceeded
+- Multiple submissions per player allowed; each is a separate entry
+- Sorted by score descending; ties broken by `submitted_at` ascending
+- Stats (total_transactions, approval_rate) snapshot the game state at submission time
+- Leaderboard resets with `/game/start` and `/game/reset`
+
+**Verified 2026-06-05:**
+- Alice submits after 5 rounds (score 254, Senior Analyst) → position 1
+- Bob submits after 8 rounds (score 401, Risk Manager) → position 1, Alice drops to 2
+- `GET /game/leaderboard` returns both entries correctly ordered with positions
+- Empty name → `"player_name must not be empty"`
+- 37-char name → `"player_name must be 20 characters or fewer"`
+
+### 5d — Enhanced Business Logic ✅ Complete — verified 2026-06-05
+
+**What was built:**
+
+**agents/issuer.py** — Premium card support + partial authorization:
+- `credit_limit >= 10000` → "premium card"; fraud threshold raised from 0.85 → 0.92
+- Auth response always includes `"premium_card": true/false`
+- Partial auth: if amount exceeds `available_credit` by ≤20% → approve for `available_credit`; response includes `partial_auth: true`, `requested_amount`, `approved_amount`; audit action `"partial_authorization_approved"`; `transaction.amount` updated to approved amount
+
+**agents/merchant.py** — MCC risk, chargeback thresholds, batch summary:
+- `get_mcc_risk(mcc)` → "high" (5094, 7995, 5912, 5944), "low" (5411, 4111, 5541), "standard" (else)
+- `check_chargeback_threshold(merchant_id, state)` → returns breach dict or None; thresholds: high 0.5%, low 1.5%, standard 1.0%; called at capture time (-25 pts if exceeded)
+- `add_authorized_transaction` now accepts `amount` → updates `batch_summary.total_authorized` + `transaction_count`
+- `capture_transaction` now accepts `amount` → updates `batch_summary.total_captured`
+- `record_settlement(merchant_id, amount, state)` → updates `batch_summary.total_settled`
+
+**agents/network.py** — Dynamic interchange premium + network health:
+- `calculate_interchange` adds 0.1% premium for amount > $200
+- `interchange_premium_applies(amount)` → bool
+- `update_congestion(state)` → adds +10 per auth; ≥80 "degraded" -2pts; ≥100 "critical" -5pts; returns `{congestion_level, status, penalty_points}`
+- `reset_congestion(state)` → resets to 0 / "healthy" on settlement
+
+**models/agents.py** — `batch_summary: dict` field added to Merchant with initial zeros
+
+**data/seed.py** — `network_health: dict` added to GameState; reset to `{"status": "healthy", "congestion_level": 0}` on seed/reset
+
+**routers/transactions.py** — Wired in all new features:
+- Authorize: calls `update_congestion` after every auth (approved and declined); awards penalty if degraded/critical; response includes `premium_card`, `partial_auth`, `requested_amount`, `approved_amount`
+- Capture: passes `amount` to `capture_transaction`; calls `check_chargeback_threshold`; response includes `chargeback_warning`
+- Batch clear: tracks `interchange_premium_applied` across batch; included in response
+- Settlement: calls `record_settlement` per txn; calls `reset_congestion` after loop
+
+**routers/game.py** — `GET /game/state` includes `"network_health"` field; `GET /game/state/merchants` includes `"batch_summary"` per merchant
+
+**Verified 2026-06-05:**
+- Partial auth: Jane requests $5499 (9.1% over $5000 limit) → approved for $5000; `partial_auth=true`, `approved_amount=5000.0`
+- Full decline: Bob requests $5000 (100% over $2500 limit, >20%) → `response_code=51`, `partial_auth=false`
+- Network health tracking: 7 auth calls → `congestion_level=70`, status "healthy" (below 80 threshold)
+- Merchant batch_summary: MID-001 shows `total_authorized=5000.0`, `transaction_count=1` after partial auth
+- Congestion resets to 0 on every successful settlement in game loop
+
+### 5e — Stats and Polish ✅ Complete — verified 2026-06-05
+
+**What was built:**
+
+**routers/game.py** — Two new endpoints:
+- `GET /game/stats` — Aggregated game statistics snapshot
+- `GET /game/events/log` — Full event log with summary fields
+
+**`GET /game/stats` response fields:**
+- `score`, `rank`, `total_transactions`, `approved`, `declined`, `captured`, `voided`, `settled`, `approval_rate`
+- `average_transaction_amount`, `total_volume`
+- `total_interchange_fees`, `total_assessment_fees`, `total_mdr_fees`, `total_merchant_payouts`
+- `network_health` (status + congestion_level)
+- `best_merchant` (merchant_id, merchant_name, total_volume, transaction_count)
+- `most_active_consumer` (consumer_id, name, transaction_count, total_spent)
+- `random_events_fired`, `most_common_event`
+
+**`GET /game/events/log` response fields:**
+- `total_events`, `events` (full list with event name, message, points, timestamp)
+- `most_common`, `points_from_events`
+
+**Endpoints:**
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/game/stats` | Aggregated stats: volume, fees, approval rate, best merchant, most active consumer, event summary |
+| GET | `/game/events/log` | Full event log with totals and most-common event |
+
+**Verified 2026-06-05:**
+- 5-round loop generates data; `/game/stats` returns correct approval rate (80%), total volume ($1,142.28), fee breakdown, best merchant (Acme Electronics, $646.59), most active consumer (Bob Smith, 4 txns)
+- `/game/events/log` returns 2 events (`terminal_error`, `suspicious_activity`), `points_from_events: -6`
+- `GET /game/state` includes `network_health` in both `meta` and top-level fields
+- Leaderboard submit (TestPlayer, score 194) → position 1
+- `POST /game/reset` resets network health to `{status: "healthy", congestion_level: 0}` and all balances to zero
+- Leaderboard persists across reset — TestPlayer entry still present after `POST /game/reset`
+
+### 7 — Final Polish and Demo Ready ✅ Complete — verified 2026-06-05
+
+**What was built:**
+
+**`main.py`** — Custom exception handlers:
+- `HTTPException` → `{"error": "...", "code": "CODE"}` (replaces default `{"detail":"..."}`)
+- `RequestValidationError` → strips Pydantic's "Value error, " prefix from field validator messages
+- Version bumped to 1.0.0; health endpoint includes `version` field
+
+**`routers/transactions.py`** — Input validation on `AuthorizeRequest`:
+- `amount` must be > 0
+- `payment_token` must not be blank (whitespace-only rejected)
+- `merchant_id` must not be blank
+- All 6 response returns include `timestamp`
+
+**`routers/disputes.py`** — Input validation + consistent response fields:
+- `OpenDisputeRequest.reason` must be non-empty and ≥ 10 characters
+- `MerchantRespondRequest.response` must not be empty
+- All 5 endpoints return `score`, `rank`, `timestamp`, `message`
+- `points_earned` uses actual score delta (`score_after - score_before`) instead of hardcoded values
+
+**`routers/game.py`** — Consistent response fields added to all 11 endpoints:
+- `timestamp` added everywhere
+- `score` and `rank` added to all GET endpoints
+- `message` added to all GET endpoints
+- `_meta` sub-object on consumers/merchants responses (avoids mixing meta with entity IDs)
+
+**`routers/game_loop.py`** — Wraps `run_loop` result with `score`, `rank`, `message`, `timestamp`
+
+**`data/seed.py`** — Section comments above each seeded entity block explaining what/why
+
+**`README.md`** — Full rewrite with sections: What is this, What you will learn, Tech Stack, How to Install, How to Play, API Reference, Ranks, Random Events, Seeded Test Data, Known Issues
+
+**`demo.ps1`** — 12-act guided demo: start → authorize (approved) → authorize (declined) → capture → clear → settle → dispute → contest → adjudicate → loop → leaderboard → summary
+
+**`test_phase7.ps1`** — 62 smoke tests covering every endpoint, all validations, error format, and the full dispute lifecycle. Uses `@file` pattern for POST bodies (required for PowerShell 5.1 + Windows curl compatibility).
+
+**Key lessons from Phase 7:**
+- PowerShell 5.1 cannot pipe JSON body strings directly via `-d $var` — the response is consistently "JSON decode error". Must use `'...' | Out-File -Encoding ascii body.json` + `-d "@body.json"`.
+- PowerShell `dict | {}` merge syntax (`{...} | {_meta: ...}`) is Python 3.9+; in game.py consumers/merchants responses, meta is added as a `_meta` key in the returned dict.
+- Em-dash `—` in response strings is rendered as `?` when written via `Out-File -Encoding ascii`. Changed game loop message to use `:` instead.
+
+**Verified 2026-06-05:** 62/62 smoke tests passing.
+
+### 6 — Disputes and Chargebacks ✅ Complete — verified 2026-06-05
+
+**What was built:**
+
+**models/transaction.py** — `Dispute` model added:
+- Fields: `dispute_id`, `transaction_id`, `consumer_id`, `merchant_id`, `amount`, `reason`, `status`, `provisional_credit_issued`, `merchant_response`, `issuer_decision`, `chargeback_issued`, `created_at`, `updated_at`, `audit_trail`
+- Status values: `open` | `merchant_accepted` | `merchant_contested` | `resolved_consumer` | `resolved_merchant`
+
+**data/seed.py** — `disputes: dict[str, Dispute] = {}` added to `GameState`; reset to `{}` on `seed()` / `reset()`
+
+**agents/dispute.py** — Three pure functions:
+- `open_dispute(transaction_id, reason, state)` — validates txn is settled; issues provisional credit to consumer; -5 pts
+- `merchant_respond(dispute_id, response, accept, state)` — accept → chargeback, debit merchant, +0.001 chargeback_ratio, -10 pts; contest → status `merchant_contested`
+- `adjudicate(dispute_id, found_for_consumer, state)` — found for consumer → chargeback + -15 pts + threshold check (-25 more if exceeded); found for merchant → reverse provisional credit + +10 pts
+
+**routers/disputes.py** — Five endpoints:
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/disputes/{transaction_id}` | Open dispute on a settled transaction; issue provisional credit |
+| POST | `/disputes/{dispute_id}/respond` | Merchant accepts or contests |
+| POST | `/disputes/{dispute_id}/adjudicate` | Issuer final decision on contested dispute |
+| GET | `/disputes` | All disputes with counts and chargeback rate |
+| GET | `/disputes/{dispute_id}` | Single dispute with full audit trail |
+
+**Scoring rules added:**
+| Action | Points |
+|--------|--------|
+| Dispute opened | -5 |
+| Merchant accepted chargeback | -10 |
+| Chargeback resolved for consumer (adjudication) | -15 |
+| Chargeback threshold exceeded | -25 |
+| Dispute resolved for merchant | +10 |
+
+**Pipeline fix:** `Write-Output $var | python -c` does not pass stdin to native processes in PowerShell 5.1 when running as a `.ps1` file. Responses are written to temp files (`state_tmp.json`, `dispute1_tmp.json`, `dispute2_tmp.json`) and Python reads from those instead.
+
+**test_phase6.ps1** — 11 flat tests (no loops, no ConvertFrom-Json):
+- Tests 1–3: start game, run 3 loop rounds, extract settled txn IDs via `python -c`
+- Tests 4–6: open dispute → merchant contests → issuer adjudicates for consumer
+- Tests 7–8: verify merchant debited, consumer credit kept
+- Test 9: open second dispute → merchant accepts immediately
+- Tests 10–11: list all disputes, final score
+
+**Verified 2026-06-05:**
+- Dispute opened on settled TXN-433C3F2C → provisional credit $97.55 issued to Bob; score -5
+- Merchant contests → status `merchant_contested`; chargeback not yet issued
+- Issuer adjudicates for consumer → chargeback issued; MID-002 debited $97.55; `chargeback_ratio` 0.001 → 0.002; score -15
+- Consumer provisional credit kept after `resolved_consumer` (available credit remains at restored level)
+- Second dispute on TXN-5BCE9267 ($299.24) → merchant accepts immediately → chargeback issued; score -10
+- `GET /disputes` returns 2 total, 0 open, 2 resolved, chargeback rate 66.67%
+- Final score 130 (Payment Processor); full audit trail in score history
+
+---
+
+## Random Events System
+
+All events live in `agents/events.py`. Each `check_*` function rolls one random number and fires at most one event per call. Points are awarded immediately inside the event function; transaction-level side effects are handled in the router.
+
+### Consumer Events — fire on `POST /transactions/authorize`
+
+| Event | Chance | Effect | Points |
+|-------|--------|--------|--------|
+| `big_spender` | 5% | `transaction.amount × 1.5` before issuer pipeline | +5 |
+| `suspicious_activity` | 4% | Immediate decline; issuer pipeline skipped; response code 05 | -5 |
+| `loyal_customer` | 3% | No transaction change | +3 |
+
+- Total event chance: 12% per authorization
+- `suspicious_activity` decline does NOT also apply the normal `-5` authorization-declined-fraud scoring — only the event's own `-5`
+- `big_spender` inflated amount persists on the transaction record; if the issuer still approves, the player gets the event's +5 AND the authorization +10
+
+### Merchant Events — fire on `POST /transactions/{id}/capture`
+
+| Event | Chance | Effect | Points |
+|-------|--------|--------|--------|
+| `high_volume_day` | 5% | No transaction change | +2 |
+| `chargeback_threat` | 4% | `merchant.chargeback_ratio += 0.005` | -3 |
+| `terminal_error` | 3% | Capture reversed to `authorized`; returns HTTP 400 | -1 |
+
+- Total event chance: 12% per capture
+- `terminal_error` fires BEFORE capture points are scored, so the player does not receive the +5/+2 capture bonus on a failed attempt
+- On `terminal_error` the transaction's `status` is restored to `"authorized"` and the player can retry
+
+### Network Events — fire on `POST /batch/clear`
+
+| Event | Chance | Effect | Points |
+|-------|--------|--------|--------|
+| `network_congestion` | 5% | Clearing completes normally | -5 |
+| `interchange_spike` | 3% | All `interchange_fee` values in the batch doubled | 0 |
+| `smooth_processing` | 2% | All `interchange_fee` and `assessment_fee` values set to 0 | +10 |
+
+- Total event chance: 10% per batch clear
+- `interchange_spike` and `smooth_processing` modify the fee values already written to each transaction record
+- `interchange_spike` has no point impact (0 pts) and does not create a score history entry
+
+### Issuer Events — fire on `POST /settlement/run`
+
+| Event | Chance | Effect | Points |
+|-------|--------|--------|--------|
+| `fraud_sweep` | 4% | No transaction change | -10 |
+| `fast_settlement` | 5% | No transaction change | +15 |
+| `liquidity_crunch` | 3% | No transaction change | -5 |
+
+- Total event chance: 12% per settlement run
+
+### Event Response Format
+
+Every affected endpoint returns an `"event"` field at the top level:
+
+```json
+"event": {
+  "event": "big_spender",
+  "message": "Big spender detected",
+  "points": 5
+}
+```
+
+`"event": null` when no event fired. Events are also appended to `state.event_log` (global, across all transactions) and to `transaction.audit_trail` (per transaction, as `"agent": "events"`).
+
+---
+
+## Current Folder Structure
+
+```
+cc-game/
+│
+├── main.py                     FastAPI entry point; mounts game, transactions, clearing routers
+├── requirements.txt            fastapi, uvicorn[standard], pydantic
+├── PROGRESS.md                 This file
+│
+├── Context/
+│   ├── Consumer.md             Agent context: consumer roles, rules, JSON examples
+│   ├── Merchant.md             Agent context: merchant roles, rules, JSON examples
+│   ├── Acquirer.md             Agent context: acquirer roles, rules, JSON examples
+│   ├── Network.md              Agent context: network roles, rules, JSON examples
+│   └── Issuer.md              Agent context: issuer roles, rules, JSON examples
+│
+├── Notes/                      Empty — available for scratch notes
+│
+├── models/
+│   ├── __init__.py
+│   ├── agents.py               BillingAddress, Consumer, Merchant (+ account_balance),
+│   │                           MDR, Acquirer, AssessmentFee, Network, ConsumerAccount, Issuer
+│   └── transaction.py          Transaction: all fields including interchange_fee,
+│                               assessment_fee, mdr_fee, merchant_payout
+│
+├── data/
+│   ├── __init__.py
+│   └── seed.py                 GameState singleton (score, score_history, event_log);
+│                               seed() and reset() functions
+│
+├── agents/
+│   ├── __init__.py
+│   ├── consumer.py             validate_token, get_consumer_by_token, record_purchase
+│   ├── merchant.py             validate_merchant, add_authorized_transaction,
+│   │                           capture_transaction, get_batch (stub)
+│   ├── acquirer.py             validate_acquirer, get_issuer_route, get_bin_from_token,
+│   │                           calculate_mdr, fund_merchant
+│   ├── network.py              route_to_issuer, calculate_interchange, calculate_assessment,
+│   │                           log_transaction, compute_net_settlement_positions (stub)
+│   ├── issuer.py               get_account_by_token, authorize, release_hold,
+│   │                           post_transaction, place_hold (stub)
+│   ├── scoring.py              get_rank, award_points
+│   └── events.py               check_consumer_events, check_merchant_events,
+│                               check_network_events, check_issuer_events
+│
+├── routers/
+│   ├── __init__.py
+│   ├── game.py                 GET /game/state (+ variants), GET /game/score,
+│   │                           POST /game/start, POST /game/reset
+│   └── transactions.py         router: POST /transactions/authorize, /{id}/capture, /{id}/void
+│                               clearing_router: POST /batch/clear, POST /settlement/run
+│
+├── agents/
+│   └── game_loop.py            run_loop(rounds, speed, state) — full lifecycle per round
+├── routers/
+│   └── game_loop.py            POST /game/loop/run
+├── test_phase4.ps1             Phase 4 scoring test (uses get_field.py helper — legacy)
+├── test_phase5a.ps1            Phase 5a random events test
+├── test_phase5b.ps1            Phase 5b game loop test (7 flat tests)
+│
+├── body.json                   Jane Doe auth request ($64.20 / MID-001)
+├── body2.json                  Bob Smith auth request ($12.00 / MID-002)
+├── body_decline.json           Decline test request ($9999.00 — exceeds credit)
+└── get_field.py                Legacy JSON field extractor (used by test_phase4.ps1)
+```
+
+---
+
+## Test Scripts Available
+
+### `test_phase4.ps1`
+Tests the Phase 4 scoring system. Runs a full lifecycle and a decline scenario, then checks final score.
+
+**Covers:**
+- `POST /game/start`
+- `POST /transactions/authorize` (approved + declined)
+- `POST /transactions/{id}/capture`
+- `POST /batch/clear`
+- `POST /settlement/run`
+- `GET /game/score`
+
+**Note:** Uses `get_field.py` (a Python helper) to extract transaction IDs — a legacy pattern superseded by PowerShell `ConvertFrom-Json` in Phase 5a.
+
+### `test_phase5b.ps1`
+Tests the Phase 5b game loop endpoint.
+
+**Covers:**
+- `POST /game/start` (fresh state)
+- `POST /game/loop/run` with 3 rounds fast
+- `GET /game/score` (mid-game check)
+- `POST /game/loop/run` with 5 rounds fast
+- `GET /game/score` (final check)
+- `POST /game/loop/run` with rounds=25 → expect 400
+- `POST /game/loop/run` with speed=turbo → expect 400
+
+### `test_phase5a.ps1`
+Tests the Phase 5a random events system.
+
+**Covers:**
+- 10 authorizations in a loop (alternating tokens) to observe consumer events
+- Full lifecycle with retry loops: authorize retries on `suspicious_activity`, capture retries on `terminal_error`
+- Checks `"event"` field in every response
+- Reports `interchange_spike` / `smooth_processing` fee effects
+- Prints final `GET /game/score`
+
+**Known issue:** PowerShell 5.1 fails to parse the `.ps1` file directly due to `while` loops containing `ConvertFrom-Json` calls. Run the commands inline or use PowerShell 7 (`pwsh`).
+
+---
+
+## Seeded Test Data
+
+### Consumers
+
+| ID | Name | Payment Token | Credit Limit | BIN |
+|----|------|---------------|--------------|-----|
+| CON-001 | Jane Doe | `4111110000001001` | $5,000.00 | 411111 |
+| CON-002 | Bob Smith | `4222220000001002` | $2,500.00 | 422222 |
+
+Velocity limit: 5 approved authorizations per 24-hour window per consumer.
+Fraud score threshold: 0.85 (above → decline, code 05).
+
+### Merchants
+
+| ID | Name | MCC | Entry Mode | Channel | Initial Chargeback Ratio |
+|----|------|-----|-----------|---------|--------------------------|
+| MID-001 | Acme Electronics | 5734 | chip | card_present | 0.002 |
+| MID-002 | Java Junction Coffee | 5812 | contactless | card_present | 0.001 |
+
+### Acquirer
+
+| Field | Value |
+|-------|-------|
+| ID | ACQ-001 |
+| Name | First Commerce Bank |
+| MDR rate | 2.8% |
+| MDR fixed fee | $0.10/transaction |
+| MDR model | interchange_plus |
+| Merchants | MID-001, MID-002 |
+
+### Network
+
+| Field | Value |
+|-------|-------|
+| ID | NET-VISA |
+| Name | Visa |
+| BIN 411111 routes to | ISS-001 |
+| BIN 422222 routes to | ISS-001 |
+| Interchange (MCC 5734) | 2.1% |
+| Interchange (MCC 5812) | 1.9% |
+| Interchange (default) | 2.0% |
+| Assessment rate | 0.14% + $0.0195/txn |
+
+### Issuer
+
+| Field | Value |
+|-------|-------|
+| ID | ISS-001 |
+| Name | Capital Trust Bank |
+| Accounts | CON-001 (`card_expiry: 2028-09`), CON-002 (`card_expiry: 2027-06`) |
+
+---
+
+## How To Resume
+
+### Start the server
+
+```powershell
+cd C:\EverydaySec\cc-game
+uvicorn main:app --reload
+```
+
+### Explore interactively
+
+```
+http://localhost:8000/docs
+```
+
+### Run the guided demo
+
+```powershell
+powershell -ExecutionPolicy Bypass -File demo.ps1
+```
+
+### Run smoke tests
+
+```powershell
+powershell -ExecutionPolicy Bypass -File test_phase7.ps1
+```
+
+## Full Endpoint Reference
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/health` | Server health — `{status, service, version}` |
+| POST | `/game/start` | Wipe state, reseed, start new game |
+| POST | `/game/reset` | Same as start |
+| GET | `/game/state` | Full snapshot — all agents, all transactions |
+| GET | `/game/score` | Score, rank, history, transaction stats |
+| GET | `/game/stats` | Detailed volume, fee, and event breakdown |
+| GET | `/game/state/consumers` | Consumer accounts and available credit |
+| GET | `/game/state/merchants` | Merchant accounts, batch status, chargeback ratios |
+| GET | `/game/state/issuer` | Issuer accounts and open authorization holds |
+| GET | `/game/events/log` | All random events that have fired |
+| POST | `/game/leaderboard/submit` | Submit current score under a player name |
+| GET | `/game/leaderboard` | Top 10 leaderboard entries |
+| POST | `/game/loop/run` | Auto-run N rounds of the full lifecycle |
+| POST | `/transactions/authorize` | Authorize a payment (5-agent pipeline) |
+| POST | `/transactions/{id}/capture` | Capture an authorization hold |
+| POST | `/transactions/{id}/void` | Void an authorization hold |
+| POST | `/batch/clear` | Batch-clear all captured transactions |
+| POST | `/settlement/run` | Settle cleared transactions with merchants |
+| POST | `/disputes/{txn_id}` | Open a dispute on a settled transaction |
+| GET | `/disputes` | All disputes with counts and chargeback rate |
+| GET | `/disputes/{id}` | Single dispute with full audit trail |
+| POST | `/disputes/{id}/respond` | Merchant accepts or contests dispute |
+| POST | `/disputes/{id}/adjudicate` | Issuer final ruling on contested dispute |
+
+---
+
+## Known Issues
+
+### PowerShell JSON escaping
+**Problem:** PowerShell's `curl` alias mangles double quotes inside `-d` arguments.
+
+**Workaround:** Use file-based bodies with `curl.exe` (not `curl`):
+```powershell
+'{"payment_token":"4111110000001001","merchant_id":"MID-001","amount":64.20}' | Out-File -Encoding utf8 body.json
+curl.exe -X POST http://localhost:8000/transactions/authorize -H "Content-Type: application/json" -d "@body.json"
+```
+
+### PowerShell 5.1 script parsing
+**Problem:** PowerShell 5.1 fails to parse `.ps1` files containing `while` or `for` loops that include `ConvertFrom-Json` calls and nested `if/else` blocks.
+
+**Workaround:** Paste commands inline into the terminal, or use PowerShell 7 (`pwsh.exe`).

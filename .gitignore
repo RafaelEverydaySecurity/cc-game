@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# Temp test artifacts
+tmp*.json
+body*.json
+demo_tmp.json
+demo_body.json
+state_tmp.json
+dispute*.json
+lb_test.json

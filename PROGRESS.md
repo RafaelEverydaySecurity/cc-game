@@ -28,8 +28,11 @@ uvicorn main:app --reload
 | 5e | Stats and Polish | ✅ Complete — verified working |
 | 6 | Disputes and Chargebacks | ✅ Complete — verified working |
 | 7 | Final Polish and Demo Ready | ✅ Complete — verified working |
+| 8a-i | Fraud Models & State | ✅ Complete — verified 2026-06-07 |
+| 8a-ii | Fraud Agents & Endpoints | ✅ Complete — verified 2026-06-07 |
+| 8b | Basic Fraud Detection | ✅ Complete — verified 2026-06-07 |
 
-**Last completed:** Phase 7 — Final Polish and Demo Ready, verified 2026-06-05.
+**Last completed:** Phase 8b — Basic Fraud Detection, verified 2026-06-07.
 
 **What was verified in Phase 5a:**
 - `suspicious_activity` consumer event fires, skips the issuer pipeline, returns `"event": {...}` and declines with -5 pts
@@ -389,6 +392,102 @@ Twelve events implemented across four lifecycle phases. See **Random Events Syst
 
 **Verified 2026-06-05:** 62/62 smoke tests passing.
 
+---
+
+### Phase 8b — Basic Fraud Detection ✅ Complete — verified 2026-06-07
+
+**What was built:**
+
+**`agents/fraud_detector.py`** — Two pure functions:
+- `get_risk_threshold(state)` — returns `state.risk_threshold` (default 60); configurable in Phase 8d
+- `calculate_risk_score(payment_token, amount, merchant_id, state)` — runs four checks against existing transaction history (current transaction is NOT yet stored when this runs):
+  - Check 1 — Amount anomaly (+30): amount > 3× average for this token (baseline $100 if no history)
+  - Check 2 — Velocity (+25): ≥3 transactions for this token in the last 5 minutes
+  - Check 3 — New merchant (+20): token has never transacted at this merchant before
+  - Check 4 — High-risk MCC (+25): merchant MCC in `{7995, 5094, 5944, 7801, 7802}`
+  - Returns `{risk_score, signals, recommendation, threshold_used}`
+  - Thresholds: `risk_score >= 60` → "decline"; `>= 30` → "review"; `< 30` → "approve"
+
+**`data/seed.py`** — `risk_threshold: int = 60` added to `GameState`; resets to 60 on `seed()`.
+
+**`routers/transactions.py`** — Fraud check injected in `POST /transactions/authorize`:
+- Runs after Step 4 (network routing), before the transaction record is stored
+- If `recommendation == "decline"`: stores declined transaction, increments `total_fraud_blocked`, returns early with `fraud_detected: true`, `risk_score`, `signals`
+- If `recommendation == "review"` or `"approve"`: proceeds normally; adds `fraud_detected: false`, `risk_score`, `signals`, `recommendation` to the response
+
+**`routers/fraud_agents.py`** — Fraud check added to `POST /fraud/consumer/attempt`:
+- Calls `calculate_risk_score` before the issuer pipeline
+- If detected: stores declined transaction, increments `total_fraud_blocked`, returns early with `fraud_detected: true`
+- If not detected: runs issuer pipeline as before; returns `fraud_detected: false` with score/signals
+
+**`data/seed.py`** — Added MID-003 (Lucky Strike Casino, MCC "7995") to seeded merchants and acquirer.merchant_accounts. This gives the fraud tests a deterministic high-risk MCC target without changing any existing test behavior.
+
+**`test_phase8b.ps1`** — 7 tests (Tests 5a–5d count as one numbered test):
+- Test 2a+2b: legitimate auths for both tokens → seeds exactly 1 prior txn per token so velocity arithmetic is deterministic regardless of which token the fraudster steals
+- Test 4: `large_amounts` attempt at MID-003 → amount_anomaly(30) + new_merchant(20) + high_risk_mcc(25) = 75 → decline (works for both possible victims)
+- Test 5b+5c: `high_velocity` attempts 1+2 at MID-002 (low risk, builds velocity without blocking)
+- Test 5d: attempt 3 at MID-003 → velocity_exceeded(25) + new_merchant(20) + high_risk_mcc(25) = 70 → decline
+- Test 6: GET /fraud/stats → `detection_rate > 0%`
+- Test 7: GET /game/score
+
+---
+
+### Phase 8a-i — Fraud Models & State ✅ Complete — verified 2026-06-07
+
+**What was built:**
+
+**`models/agents.py`** — Two new Pydantic models appended:
+- `FraudulentConsumer` — 9 fields: `fraudulent_consumer_id`, `name`, `payment_token` (stolen), `target_consumer_id` (victim), `fraud_profile` (`high_velocity` | `large_amounts` | `mcc_mismatch`), `transactions_attempted`, `transactions_approved`, `is_active`, `created_at`
+- `FraudulentMerchant` — 8 fields: `fraudulent_merchant_id`, `merchant_name`, `mcc`, `fraud_type` (`transaction_splitting` | `fake_transactions` | `collusion`), `total_fake_volume`, `chargeback_count`, `is_active`, `created_at`
+
+**`data/seed.py`** — Three new fields on `GameState` and reset in `seed()` / `reset()`:
+- `fraudulent_consumers: dict[str, FraudulentConsumer] = {}`
+- `fraudulent_merchants: dict[str, FraudulentMerchant] = {}`
+- `fraud_stats: dict` — `total_fraud_attempts`, `total_fraud_approved`, `total_fraud_blocked`, `total_fraud_losses`, `total_false_positives`, `fraud_rate: 0.05`
+
+---
+
+### Phase 8a-ii — Fraud Agents & Endpoints ✅ Complete — verified 2026-06-07
+
+**What was built:**
+
+**`agents/fraudster.py`** — Three pure functions:
+- `create_fraudulent_consumer(fraud_profile, state)` — validates profile, picks a random victim, steals their token, generates `FRAUD-CON-XXXXX` ID, stores in `state.fraudulent_consumers`
+- `create_fraudulent_merchant(fraud_type, state)` — validates type, assigns MCC by type (7995/5094/5944), generates `FRAUD-MER-XXXXX` ID, stores in `state.fraudulent_merchants`
+- `get_fraud_attempt_amount(fraud_profile)` — returns `random.uniform` draw from profile range (`high_velocity` $10–$50, `large_amounts` $800–$2000, `mcc_mismatch` $100–$500), rounded to 2 dp
+
+**`routers/fraud_agents.py`** — Five endpoints:
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/fraud/consumer/inject` | Create a fraudulent consumer stealing a victim's token |
+| POST | `/fraud/merchant/inject` | Create a fraudulent merchant with fraud-type MCC |
+| POST | `/fraud/consumer/attempt` | Run a fraud attempt through the full auth pipeline |
+| GET | `/fraud/stats` | Fraud counters plus detection_rate and false_positive_rate |
+| GET | `/fraud/actors` | All injected fraudulent consumers and merchants |
+
+**`/fraud/consumer/attempt` pipeline:**
+- Validates fraudulent consumer exists (404) and is_active (400)
+- Generates amount using `get_fraud_attempt_amount`
+- Runs full 5-agent authorization pipeline (consumer → merchant → acquirer → network → issuer)
+- Stolen token passes all checks — fraud undetected at this phase
+- Increments `transactions_attempted` and `fraud_stats.total_fraud_attempts`
+- On approval: increments `transactions_approved`, `total_fraud_approved`, `total_fraud_losses`
+- Returns `fraud_detected: false` — detection logic added in Phase 8b
+
+**`main.py`** — `fraud_router` imported and mounted.
+
+**`test_phase8a.ps1`** — 9 flat tests (no loops, no nested blocks):
+- Tests 1–4: start game, inject 2 fraudulent consumers (high_velocity, large_amounts), inject 1 fraudulent merchant
+- Test 5: GET /fraud/actors — verify 2 consumers + 1 merchant
+- Tests 6–7: run fraud attempts with each fraudulent consumer
+- Test 8: GET /fraud/stats — verify counters
+- Test 9: GET /game/score
+
+**IDs extracted** via `python -c "json.load(open(...))"` from temp response files — same flat pattern as phase 6.
+
+---
+
 ### 6 — Disputes and Chargebacks ✅ Complete — verified 2026-06-05
 
 **What was built:**
@@ -551,23 +650,30 @@ cc-game/
 │   ├── issuer.py               get_account_by_token, authorize, release_hold,
 │   │                           post_transaction, place_hold (stub)
 │   ├── scoring.py              get_rank, award_points
-│   └── events.py               check_consumer_events, check_merchant_events,
-│                               check_network_events, check_issuer_events
+│   ├── events.py               check_consumer_events, check_merchant_events,
+│   │                           check_network_events, check_issuer_events
+│   ├── game_loop.py            run_loop(rounds, speed, state) — full lifecycle per round
+│   ├── fraudster.py            create_fraudulent_consumer, create_fraudulent_merchant,
+│   │                           get_fraud_attempt_amount
+│   └── fraud_detector.py       calculate_risk_score, get_risk_threshold
 │
 ├── routers/
 │   ├── __init__.py
 │   ├── game.py                 GET /game/state (+ variants), GET /game/score,
 │   │                           POST /game/start, POST /game/reset
-│   └── transactions.py         router: POST /transactions/authorize, /{id}/capture, /{id}/void
-│                               clearing_router: POST /batch/clear, POST /settlement/run
+│   ├── transactions.py         router: POST /transactions/authorize, /{id}/capture, /{id}/void
+│   │                           clearing_router: POST /batch/clear, POST /settlement/run
+│   ├── game_loop.py            POST /game/loop/run
+│   ├── disputes.py             POST /disputes/{txn_id}, GET /disputes, GET /disputes/{id},
+│   │                           POST /disputes/{id}/respond, POST /disputes/{id}/adjudicate
+│   └── fraud_agents.py         POST /fraud/consumer/inject, POST /fraud/merchant/inject,
+│                               POST /fraud/consumer/attempt, GET /fraud/stats, GET /fraud/actors
 │
-├── agents/
-│   └── game_loop.py            run_loop(rounds, speed, state) — full lifecycle per round
-├── routers/
-│   └── game_loop.py            POST /game/loop/run
 ├── test_phase4.ps1             Phase 4 scoring test (uses get_field.py helper — legacy)
 ├── test_phase5a.ps1            Phase 5a random events test
 ├── test_phase5b.ps1            Phase 5b game loop test (7 flat tests)
+├── test_phase8a.ps1            Phase 8a fraud agents test (9 flat tests)
+├── test_phase8b.ps1            Phase 8b fraud detection test (7 flat tests)
 │
 ├── body.json                   Jane Doe auth request ($64.20 / MID-001)
 ├── body2.json                  Bob Smith auth request ($12.00 / MID-002)
@@ -725,6 +831,11 @@ powershell -ExecutionPolicy Bypass -File test_phase7.ps1
 | GET | `/disputes/{id}` | Single dispute with full audit trail |
 | POST | `/disputes/{id}/respond` | Merchant accepts or contests dispute |
 | POST | `/disputes/{id}/adjudicate` | Issuer final ruling on contested dispute |
+| POST | `/fraud/consumer/inject` | Inject a fraudulent consumer with a stolen token |
+| POST | `/fraud/merchant/inject` | Inject a fraudulent merchant with a fraud-type MCC |
+| POST | `/fraud/consumer/attempt` | Run a fraud attempt through the full auth pipeline |
+| GET | `/fraud/stats` | Fraud counters, detection rate, false positive rate |
+| GET | `/fraud/actors` | All active fraudulent consumers and merchants |
 
 ---
 

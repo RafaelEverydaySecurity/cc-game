@@ -8,6 +8,8 @@ from models.agents import (
     Network,
     ConsumerAccount,
     Issuer,
+    FraudulentConsumer,
+    FraudulentMerchant,
 )
 from models.transaction import Transaction, Dispute
 
@@ -26,6 +28,17 @@ class GameState:
         self.event_log: list[dict] = []
         self.leaderboard: list[dict] = []
         self.network_health: dict = {"status": "healthy", "congestion_level": 0}
+        self.risk_threshold: int = 60
+        self.fraudulent_consumers: dict[str, FraudulentConsumer] = {}
+        self.fraudulent_merchants: dict[str, FraudulentMerchant] = {}
+        self.fraud_stats: dict = {
+            "total_fraud_attempts": 0,
+            "total_fraud_approved": 0,
+            "total_fraud_blocked": 0,
+            "total_fraud_losses": 0.0,
+            "total_false_positives": 0,
+            "fraud_rate": 0.05,
+        }
 
 
 state = GameState()
@@ -94,6 +107,18 @@ def seed() -> None:
             channel="card_present",
             chargeback_ratio=0.001,
         ),
+        # High-risk MCC merchant used by fraud detection tests and the game loop's
+        # fraud scenarios.  MCC 7995 = Betting/Wagering establishments.
+        "MID-003": Merchant(
+            merchant_id="MID-003",
+            merchant_name="Lucky Strike Casino",
+            mcc="7995",
+            terminal_id="TID-003",
+            descriptor="LUCKY STRIKE CASINO",
+            entry_mode="keyed",
+            channel="ecom",
+            chargeback_ratio=0.003,
+        ),
     }
 
     # ── Acquirer ──────────────────────────────────────────────────────────────
@@ -102,7 +127,7 @@ def seed() -> None:
     state.acquirer = Acquirer(
         acquirer_id="ACQ-001",
         name="First Commerce Bank",
-        merchant_accounts=["MID-001", "MID-002"],
+        merchant_accounts=["MID-001", "MID-002", "MID-003"],
         mdr=MDR(
             rate_pct=0.028,   # 2.8% total (interchange + assessment + markup)
             fixed_fee=0.10,   # $0.10 per transaction
@@ -176,6 +201,17 @@ def seed() -> None:
     state.score_history = []
     state.event_log = []
     state.network_health = {"status": "healthy", "congestion_level": 0}
+    state.risk_threshold = 60
+    state.fraudulent_consumers = {}
+    state.fraudulent_merchants = {}
+    state.fraud_stats = {
+        "total_fraud_attempts": 0,
+        "total_fraud_approved": 0,
+        "total_fraud_blocked": 0,
+        "total_fraud_losses": 0.0,
+        "total_false_positives": 0,
+        "fraud_rate": 0.05,
+    }
 
 
 def reset() -> None:

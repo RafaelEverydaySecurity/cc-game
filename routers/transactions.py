@@ -11,6 +11,7 @@ import agents.network as network_agent
 import agents.issuer as issuer_agent
 import agents.scoring as scoring_agent
 import agents.events as events_agent
+import agents.fraud_detector as fraud_detector
 
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
@@ -118,6 +119,44 @@ def authorize_transaction(body: AuthorizeRequest):
         "bin_prefix": body.payment_token[:6],
         "issuer_id": issuer_id,
     })
+
+    # ── Fraud detection (runs against existing history before txn is stored) ──
+    fraud_assessment = fraud_detector.calculate_risk_score(
+        body.payment_token, body.amount, body.merchant_id, state
+    )
+
+    if fraud_assessment["recommendation"] == "decline":
+        transaction_id = f"TXN-{uuid4().hex[:8].upper()}"
+        transaction = Transaction(
+            transaction_id=transaction_id,
+            consumer_id=consumer.consumer_id,
+            merchant_id=merchant.merchant_id,
+            acquirer_id=acquirer.acquirer_id,
+            network_id=state.network.network_id,
+            issuer_id=issuer_id,
+            payment_token=body.payment_token,
+            amount=body.amount,
+            currency=body.currency,
+            mcc=merchant.mcc,
+            status="declined",
+            decline_code="05",
+            decline_reason="fraud_detection",
+            created_at=now,
+            updated_at=now,
+            audit_trail=audit_trail,
+        )
+        state.transactions[transaction_id] = transaction
+        state.fraud_stats["total_fraud_blocked"] += 1
+        return {
+            "transaction_id": transaction_id,
+            "status": "declined",
+            "fraud_detected": True,
+            "risk_score": fraud_assessment["risk_score"],
+            "signals": fraud_assessment["signals"],
+            "response_code": "05",
+            "message": "Declined by fraud detection",
+            "timestamp": _ts(),
+        }
 
     # ── Build and store transaction record ────────────────────────────────────
     transaction_id = f"TXN-{uuid4().hex[:8].upper()}"
@@ -264,6 +303,10 @@ def authorize_transaction(body: AuthorizeRequest):
         "partial_auth": decision.get("partial_auth", False),
         "requested_amount": decision.get("requested_amount"),
         "approved_amount": decision.get("approved_amount"),
+        "fraud_detected": False,
+        "risk_score": fraud_assessment["risk_score"],
+        "signals": fraud_assessment["signals"],
+        "recommendation": fraud_assessment["recommendation"],
         "event": consumer_event,
         "audit_trail": transaction.audit_trail,
         "score": state.score,

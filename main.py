@@ -7,6 +7,7 @@ from routers.game import router as game_router
 from routers.game_loop import router as game_loop_router
 from routers.transactions import router as transactions_router, clearing_router
 from routers.disputes import router as disputes_router
+from routers.fraud_agents import router as fraud_router
 
 
 @asynccontextmanager
@@ -56,6 +57,7 @@ app.include_router(game_loop_router)
 app.include_router(transactions_router)
 app.include_router(clearing_router)
 app.include_router(disputes_router)
+app.include_router(fraud_router)
 
 
 @app.get("/health")

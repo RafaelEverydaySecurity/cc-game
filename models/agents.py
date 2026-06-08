@@ -87,3 +87,26 @@ class Issuer(BaseModel):
     consumer_accounts: dict[str, ConsumerAccount] = {}  # consumer_id -> account
     authorization_holds: list[dict] = []
     posted_transactions: list[dict] = []
+
+
+class FraudulentConsumer(BaseModel):
+    fraudulent_consumer_id: str
+    name: str
+    payment_token: str           # stolen from a real consumer
+    target_consumer_id: str      # victim consumer_id
+    fraud_profile: str           # high_velocity | large_amounts | mcc_mismatch
+    transactions_attempted: int = 0
+    transactions_approved: int = 0
+    is_active: bool = True
+    created_at: str
+
+
+class FraudulentMerchant(BaseModel):
+    fraudulent_merchant_id: str
+    merchant_name: str
+    mcc: str
+    fraud_type: str              # transaction_splitting | fake_transactions | collusion
+    total_fake_volume: float = 0.0
+    chargeback_count: int = 0
+    is_active: bool = True
+    created_at: str

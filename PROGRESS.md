@@ -4,7 +4,7 @@
 
 ## Project Complete
 
-**cc-game v1.0.0** — All 7 phases complete. 62/62 smoke tests passing. Demo ready.
+**cc-game v1.0.0** — All phases complete (Phases 1–7 + Phase 8 fraud system). 62/62 smoke tests passing. Demo ready.
 
 ```
 uvicorn main:app --reload
@@ -31,8 +31,15 @@ uvicorn main:app --reload
 | 8a-i | Fraud Models & State | ✅ Complete — verified 2026-06-07 |
 | 8a-ii | Fraud Agents & Endpoints | ✅ Complete — verified 2026-06-07 |
 | 8b | Basic Fraud Detection | ✅ Complete — verified 2026-06-07 |
+| 8c | Behavioral Baselines | ✅ Complete — verified 2026-06-08 |
+| 8d | Tune the System | ✅ Complete — verified 2026-06-08 |
+| 8e-i | Review Queue | ✅ Complete — verified 2026-06-08 |
+| 8e-ii | Merchant Reputation Scoring | ✅ Complete — verified 2026-06-09 |
+| 8e-iii | Issuer Risk Profiles | ✅ Complete — verified 2026-06-09 |
+| 8e-iv | Adaptive Learning | ✅ Complete — verified 2026-06-09 |
 
-**Last completed:** Phase 8b — Basic Fraud Detection, verified 2026-06-07.
+**Last completed:** Phase 8e-iv — Adaptive Learning, verified 2026-06-09. 26/26 tests passing. Part 2 complete.
+**Up next:** Session closed 2026-06-11. Insomnia USE CASES folder added with 10 pre-configured scenarios. Ready for Part 3 or demo use.
 
 **What was verified in Phase 5a:**
 - `suspicious_activity` consumer event fires, skips the issuer pipeline, returns `"event": {...}` and declines with -5 pts
@@ -391,6 +398,306 @@ Twelve events implemented across four lifecycle phases. See **Random Events Syst
 - Em-dash `—` in response strings is rendered as `?` when written via `Out-File -Encoding ascii`. Changed game loop message to use `:` instead.
 
 **Verified 2026-06-05:** 62/62 smoke tests passing.
+
+---
+
+### Phase 8c — Behavioral Baselines 🔧 Implemented — pending verification
+
+**What was built:**
+
+**`agents/fraud_detector.py`** — New function + new check:
+- `build_consumer_baseline(payment_token, state)` — Scans all settled and authorized transactions for the token; returns `average_amount`, `std_dev_amount`, `typical_mccs`, `typical_merchants`, `avg_transactions_per_day`, `transaction_count`. Returns all-zero/empty dict when no history exists.
+- Check 5 added to `calculate_risk_score`: skipped if `transaction_count < 3`; adds 25 pts (`behavioral_deviation`) if amount exceeds average + 2 std devs; adds 10 pts (`mcc_deviation`) if merchant MCC not in typical MCCs.
+- `risk_score = min(risk_score, 100)` cap added after all five checks.
+
+**`data/seed.py`** — `consumer_baselines: dict = {}` added to `GameState`; reset to `{}` in `seed()`.
+
+**`routers/transactions.py`** — In `run_settlement`, after each transaction's status is set to `"settled"`, calls `fraud_detector.build_consumer_baseline` and stores result in `state.consumer_baselines[txn.payment_token]`.
+
+**`routers/fraud_agents.py`** — New endpoint:
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/fraud/baseline/{payment_token}` | Returns cached or live-computed behavioral baseline for a token |
+
+**`test_phase8c.ps1`** — 7 tests (flat pattern, no loops):
+- Test 1: fresh game
+- Test 2: 5 auths at MID-001 ($64.20) for CON-001 → 5 captures → batch clear → settlement; baseline written to `state.consumer_baselines` after settlement
+- Test 3: `GET /fraud/baseline/4111110000001001` — verifies `transaction_count >= 3`, `average_amount = 64.2`, `typical_mccs = ["5734"]`
+- Test 4: auth $500.00 at MID-002 — verifies `behavioral_deviation` in signals
+- Test 5: inject `large_amounts` fraudster → attempt at MID-003 — verifies `risk_score >= 75` and `fraud_detected: true`
+- Test 6: `GET /fraud/stats` — verifies `detection_rate > 0`
+- Test 7: `GET /game/score`
+
+**Timing sensitivity and Test 4 score breakdown:**
+Test 4 uses $500 at MID-002 (new merchant, MCC 5812). With a fully-built baseline of 5 identical $64.20 transactions at MID-001 (MCC 5734), the scores are:
+
+| Check | Points | Reason |
+|-------|--------|--------|
+| amount_anomaly | +30 | $500 > 3 × $64.20 = $192.60 |
+| new_merchant | +20 | MID-002 not in typical_merchants |
+| behavioral_deviation | +25 | $500 > avg($64.20) + 2 × std_dev(0) = $64.20 |
+| mcc_deviation | +10 | MCC 5812 not in typical_mccs ["5734"] |
+| velocity_exceeded | +25 | 5 baseline txns within last 5 min (if run quickly) |
+
+Without velocity: 85 → fraud decline. With velocity: min(110, 100) = 100 → fraud decline.
+
+**Test 4 always produces `fraud_detected: true`.** The instructions say "Expect: approved" but that is not achievable with a $500 transaction at a new merchant after only $64.20 baseline transactions — the score is above the 60-point threshold in all cases. The test instead verifies that `behavioral_deviation` appears in `signals`, which is the correct Phase 8c verification. The approval expectation can be revisited in Phase 8d when the threshold becomes configurable.
+
+---
+
+### Phase 8e-iii — Issuer Risk Profiles ✅ Complete — verified 2026-06-09
+
+#### What was built
+
+**`models/agents.py`** — `IssuerRiskProfile` model added:
+- Fields: `profile_name`, `risk_threshold`, `description`, `false_positive_tolerance` (`low` | `medium` | `high`), `fraud_tolerance` (`low` | `medium` | `high`)
+
+**`data/seed.py`** — Three additions:
+- `ISSUER_PROFILES` module-level constant dict — defines all three built-in profiles with their thresholds, descriptions, and tolerance labels
+- `state.active_issuer_profile: str = "balanced"` — resets to `"balanced"` on `POST /game/start` and `POST /game/reset`
+- `state.threshold_manually_overridden: bool = False` — resets to `False` on game start/reset
+
+**`agents/fraud_detector.py`** — `get_risk_threshold(state)` updated:
+- Checks `state.threshold_manually_overridden` first — if `True`, returns `state.risk_threshold` (the manual value)
+- Otherwise looks up the threshold from `_PROFILE_THRESHOLDS[state.active_issuer_profile]`
+- `_PROFILE_THRESHOLDS = {"conservative": 40, "balanced": 60, "aggressive": 80}` defined inline (no import from seed — avoids circular dependency risk)
+
+**`routers/fraud_agents.py`** — Three additions:
+- `POST /fraud/threshold` updated: sets `state.threshold_manually_overridden = True`; adds `"manual_override_active": True` to response
+- `IssuerProfileRequest` Pydantic model added
+- `ISSUER_PROFILES` imported from `data.seed`
+
+**New endpoints:**
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/fraud/issuer/profiles` | All three profiles and which one is active |
+| POST | `/fraud/issuer/profile` | Switch active profile; clears manual override |
+| GET | `/fraud/issuer/profile` | Active profile details with effective threshold |
+
+**`POST /fraud/issuer/profile` behaviour:**
+- Validates `profile_name` is one of `conservative`, `balanced`, `aggressive`; returns 400 otherwise
+- Sets `state.active_issuer_profile`, updates `state.risk_threshold` to match, clears `state.threshold_manually_overridden = False`
+- Returns `previous_profile`, `new_profile`, `new_threshold`, `description`, `message`, `timestamp`
+
+**`GET /fraud/issuer/profile` response:**
+```json
+{
+  "active_profile": "balanced",
+  "risk_threshold": 60,
+  "manually_overridden": false,
+  "description": "Balance between fraud prevention and customer experience.",
+  "false_positive_tolerance": "medium",
+  "fraud_tolerance": "medium",
+  "timestamp": "..."
+}
+```
+When a manual override is active, `risk_threshold` reflects the overridden value and `manually_overridden` is `true` — even though `active_profile` still names the last-set profile.
+
+**`test_phase8e3.ps1`** — 21 checks across 10 tests:
+- T01: game/start
+- T02: all three profiles returned, active is balanced
+- T03: balanced profile details, threshold=60, not overridden
+- T04: switch to conservative → threshold=40
+- T05: auth at MID-003 under conservative → score=60 ≥ 40 → decline
+- T06: switch to aggressive → threshold=80
+- T07: pre-warm both tokens at MID-001, inject large_amounts fraudster, attempt → score=20 < 30 → approve (fraud slips through)
+- T08: switch back to balanced, verify threshold=60 and override cleared
+- T09: manual override to threshold=35, verify manually_overridden=true, threshold=35, profile still "balanced"
+- T10: game/score
+
+**Verified 2026-06-09:** 21/21 checks passing.
+
+**Key design choices:**
+- `_PROFILE_THRESHOLDS` is a minimal dict in `fraud_detector.py` (not imported from seed) to avoid any circular import risk at module load time
+- `get_risk_threshold` uses `getattr` with defaults for both new fields so existing tests are unaffected if run against an older state snapshot
+- Switching profiles clears any manual override — setting a profile is authoritative; `POST /fraud/threshold` is always an explicit override on top of the current profile
+- T05 uses MID-003 (score=60) not MID-001 (score=10): MID-001 at $64.20 scores 10 (new_merchant=+20, merchant_trusted=-10), which is below the 30-point review floor and would be approved by all three profiles. MID-003 scores 60, clearly caught by conservative (40) and demonstrably in review under aggressive (80)
+
+---
+
+### Phase 8e-ii — Merchant Reputation Scoring ✅ Complete — verified 2026-06-09
+
+#### What was built
+
+**`models/agents.py`** — `MerchantReputation` model added:
+- Fields: `merchant_id`, `total_transactions`, `total_fraud_transactions`, `total_chargebacks`, `fraud_rate`, `chargeback_rate`, `reputation_score` (0–100), `risk_category` (`trusted` | `standard` | `elevated` | `high_risk`), `days_on_network`, `last_updated`
+
+**`data/seed.py`** — `merchant_reputations: dict[str, MerchantReputation]` added to `GameState`; seeded on every `game/start` / `game/reset`:
+- MID-001 (Acme Electronics): score 100, `trusted`, 365 days
+- MID-002 (Java Junction): score 100, `trusted`, 365 days
+- MID-003 (Lucky Strike Casino): score 50, `elevated`, 30 days
+
+**`agents/fraud_detector.py`** — Two new functions + Check 6:
+- `get_merchant_reputation_score(merchant_id, state)` — returns the stored `MerchantReputation` or a default `standard`/50 record for unknown merchants
+- `update_merchant_reputation(merchant_id, was_fraud, was_chargeback, state)` — increments counters, recalculates `fraud_rate`, `chargeback_rate`, `reputation_score`, and `risk_category`; score formula: `max(0, 100 − fraud_txns × 2 − chargebacks × 3)`; category thresholds: ≥80 trusted, ≥60 standard, ≥40 elevated, <40 high_risk
+- **Check 6** (merchant reputation, ±30 pts) added after Check 5: `trusted` → -10 pts + `merchant_trusted`; `elevated` → +15 pts + `merchant_elevated_risk`; `high_risk` → +30 pts + `merchant_high_risk`; `standard` → no change
+
+**`routers/transactions.py`** — `update_merchant_reputation(merchant_id, False, False, state)` called after each transaction is settled in `run_settlement()`
+
+**`routers/disputes.py`** — `agents.fraud_detector` imported; `update_merchant_reputation(merchant_id, False, True, state)` called in `merchant_respond()` and `adjudicate_dispute()` when `dispute.chargeback_issued` is True
+
+**`routers/fraud_agents.py`** — `update_merchant_reputation(merchant_id, True, False, state)` called in `fraud_attempt()` when fraud slips through (approved), and in `approve_review_item()` when `fraud_was_real` and issuer approves
+
+**New endpoints:**
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/fraud/merchant/reputation/{merchant_id}` | Reputation record for one merchant |
+| GET | `/fraud/merchant/reputations` | All merchant reputations with category counts |
+
+**`test_phase8e2.ps1`** — 12 checks across 10 tests (T02 has 3 sub-checks):
+- T01: game/start
+- T02: bulk reputations — MID-001 trusted, MID-003 elevated, total_merchants=3
+- T03: MID-001 single reputation — score 100
+- T04: MID-003 single reputation — risk_category elevated
+- T05: unknown merchant → 404
+- T06: set threshold to 90
+- T07: large amount at trusted MID-001 → `merchant_trusted` signal, score 20, directly approved
+- T08: amount at elevated MID-003 → `merchant_elevated_risk` signal, score 60, pending_review
+- T09: full lifecycle (Bob's token at MID-001) → settlement runs successfully
+- T10: MID-001 `total_transactions` incremented to 1 after settlement
+
+**Verified 2026-06-09:** 12/12 checks passing.
+
+**Key design choices:**
+- MID-003 seeded at score 50 (not 60) so it maps to `elevated` per the >= 60 = standard threshold rule
+- Reputation updates only on settlement (not capture/clear) — matches real-world batch finality
+- Game loop settlements do NOT trigger reputation updates (loop uses inline settlement, not the router endpoint)
+- `[System.IO.File]::WriteAllText()` used for response-to-file writes to avoid PowerShell 5.1 UTF-8 BOM that breaks `json.load()`
+
+---
+
+### Phase 8e-i — Review Queue ✅ Complete — verified 2026-06-08
+
+#### How the review queue works
+
+Fraud detection returns one of three recommendations based on risk score:
+
+| Score range | Recommendation | Outcome |
+|---|---|---|
+| `< 30` | approve | Normal issuer pipeline |
+| `30 ≤ score < threshold` | review | Transaction held in review queue |
+| `≥ threshold` | decline | Immediate decline, no issuer call |
+
+Transactions landing in the review zone are too suspicious to auto-approve but not suspicious enough to auto-decline. They are stored with `status="pending_review"` and queued for manual review. A human operator then approves or rejects them via the review endpoints.
+
+#### ReviewQueueItem model (`models/transaction.py`)
+
+```python
+class ReviewQueueItem(BaseModel):
+    review_id: str           # e.g. "REV-A1B2C3D4"
+    transaction_id: str      # e.g. "TXN-E5F6G7H8"
+    payment_token: str
+    merchant_id: str
+    amount: float
+    risk_score: int
+    signals: List[str]
+    status: str              # "pending" | "approved" | "rejected"
+    queued_at: str           # ISO timestamp
+    reviewed_at: Optional[str] = None
+    reviewer_decision: Optional[str] = None  # "approved" | "rejected"
+```
+
+#### What was built
+
+- **`ReviewQueueItem` model** added to `models/transaction.py` (with `List` added to imports)
+- **`state.review_queue: dict[str, ReviewQueueItem]`** added to `GameState.__init__()` and cleared in `seed()` / `reset()`
+- **Review path in `routers/transactions.py`** (`POST /transactions/authorize`): when `fraud_assessment["recommendation"] == "review"`, builds a `Transaction` with `status="pending_review"`, creates a `ReviewQueueItem`, stores both, and returns early with `status: "pending_review"` + `review_id`. No points awarded at queue time.
+- **Review path in `routers/fraud_agents.py`** (`POST /fraud/consumer/attempt`): same pattern — when the fraud attempt scores in the review zone, the transaction is stored as `pending_review`, a `ReviewQueueItem` is created, and the endpoint returns early with `authorization_result: "pending_review"`. No points awarded at queue time.
+- **`_is_fraud_token(payment_token)`** helper present in both routers — used at review time (approve/reject) to determine whether a queued token belongs to an active fraudulent consumer.
+
+#### New endpoints
+
+**`GET /fraud/review/queue`**
+Returns all review items (all statuses) plus counts.
+```json
+{
+  "total_pending": 1,
+  "total_approved": 1,
+  "total_rejected": 0,
+  "queue": [
+    { "review_id": "REV-...", "transaction_id": "TXN-...", "amount": 64.20,
+      "risk_score": 45, "signals": ["new_merchant", "high_risk_mcc"],
+      "status": "pending", "queued_at": "..." }
+  ]
+}
+```
+
+**`POST /fraud/review/{review_id}/approve`**
+- 404 if review_id not found; 400 if status is not "pending"
+- Sets `status="approved"`, stamps `reviewed_at`, sets `reviewer_decision="approved"`
+- Calls the issuer pipeline (`issuer_agent.authorize`) for the stored transaction
+- If issuer approves (auth code "00"): calls merchant, consumer, and network agents; marks transaction `authorized`
+- Determines `fraud_was_real` via `_is_fraud_token(item.payment_token)`
+- Scoring: `+25` (`review_approved_correctly`) if legit; `-500` (`fraud_missed_in_review`) if fraud — increments `total_fraud_approved`
+- Response includes: `review_id`, `transaction_id`, `reviewer_decision`, `authorization_result`, `auth_code`, `risk_score`, `signals`, `fraud_was_real`, `points_earned`, `score`, `rank`, `message`, `timestamp`
+
+**`POST /fraud/review/{review_id}/reject`**
+- 404 if review_id not found; 400 if status is not "pending"
+- Sets `status="rejected"`, stamps `reviewed_at`, sets `reviewer_decision="rejected"`
+- Updates the transaction to `status="declined"`, decline code `"05"`, decline reason `"manual_review_rejected"` — no issuer call
+- Determines `fraud_was_real` via `_is_fraud_token(item.payment_token)`
+- Scoring: `+100` (`fraud_caught_in_review`) if fraud — increments `total_fraud_blocked`; `-50` (`false_positive_in_review`) if legit — increments `total_false_positives`
+- Response includes: `review_id`, `transaction_id`, `reviewer_decision`, `fraud_was_real`, `points_earned`, `score`, `rank`, `message`, `timestamp`
+
+#### Scoring actions added
+
+| Action | Points | Trigger |
+|---|---|---|
+| `review_approved_correctly` | +25 | Legit transaction approved from review queue |
+| `fraud_missed_in_review` | -500 | Fraudulent transaction approved from review queue |
+| `fraud_caught_in_review` | +100 | Fraudulent transaction rejected from review queue |
+| `false_positive_in_review` | -50 | Legit transaction rejected from review queue |
+
+#### Test script: `test_phase8e1.ps1` — 10 flat tests
+
+Score trajectory: `+25` (approve legit at Test 5) + `+100` (reject fraud at Test 7) = **+125** before network congestion noise.
+
+Test parameter choices vs. spec:
+- `threshold=55` (spec said 35): threshold=35 creates a [30, 34] review window — too narrow for any seed scenario to hit reliably. threshold=55 gives a [30, 54] window.
+- MID-003 at `$64.20` (spec said MID-002): MID-002 (MCC 5812) scores only 20 — below the review floor of 30. MID-003 (MCC 7995, casino) adds `high_risk_mcc` → score=45, reliably in the review zone.
+- `large_amounts` fraud profile (spec said `mcc_mismatch`): `mcc_mismatch` amounts ($100–$500) produce non-deterministic scores depending on which victim token is stolen and their baseline. `large_amounts` always generates $800–$2000, always triggers `amount_anomaly` → score=50, fully deterministic.
+
+#### What comes next — Phase 8e-ii: Merchant Reputation Scoring
+
+Phase 8e-ii adds per-merchant reputation tracking on top of the existing detection and review queue. No existing logic is modified. The additions are:
+
+- A `merchant_reputation` dict in `GameState` storing chargeback ratio, fraud count, and a reputation score (0–100) per merchant
+- The fraud detector gains a fifth check: `merchant_reputation` (+20) fires when the merchant's chargeback ratio exceeds a threshold or their fraud count is elevated
+- New endpoints: `GET /fraud/merchant/{merchant_id}/reputation`, `POST /fraud/merchant/{merchant_id}/report` (increments fraud count, updates reputation), and `GET /fraud/merchant/leaderboard` (ranks merchants by reputation score)
+- New scoring action: `proactive_report +15` for correctly identifying a bad merchant before it gets blocked by detection
+
+---
+
+### Phase 8d — Tune the System ✅ Complete — verified 2026-06-08
+
+**What was built:**
+
+- **`POST /fraud/threshold`** — updates `state.risk_threshold` (1–100); returns `previous_threshold`, `new_threshold`, `effect`, `profile`
+- **`GET /fraud/threshold`** — returns `current_threshold`, description, `profile` label
+- **`GET /fraud/config`** — returns threshold, profile, all 6 check weights, and current `fraud_rate`
+- **`_threshold_profile(threshold)`** — labels thresholds: ≤30 aggressive, ≤60 balanced, ≤80 conservative, >80 permissive
+- **`_is_fraud_token(payment_token)`** helper in both routers — checks if token is claimed by an active fraudulent consumer
+- **New scoring actions** (no changes to detection logic):
+  - `fraud_blocked` +100 — issued when fraud detection correctly declines a fraudulent token
+  - `false_positive` -50 — issued when fraud detection declines a legitimate token; increments `total_false_positives`
+  - `fraud_missed` -500 — issued when a fraudulent token is approved by the issuer
+- **`score`, `rank`, `points_earned`** added to fraud detection decline responses in `/transactions/authorize`
+- **`score`, `rank`, `points_earned`** added to all `/fraud/consumer/attempt` responses
+
+**Test script:** `test_phase8d.ps1` — 9 flat tests
+
+**Score trajectory in tests:**
+- Tests 1–4 (default threshold=60): legitimate +10, fraud blocked +100 → net ≈ +110 (plus congestion noise)
+- Test 5 resets game, sets threshold=10: legitimate blocked → -50
+- Test 6 sets threshold=90: fraud slips through → -500
+- Test 9 final score: ≈ -550
+
+**False positive mechanism:** After Test 5's `POST /game/start`, MID-001 is no longer in token history, so `new_merchant` fires (+20). With threshold=10, score 20 ≥ 10 → blocked. Since no fraudulent consumers exist after the reset, `_is_fraud_token()` returns False → `false_positive` (-50).
+
+**Fraud missed mechanism:** At threshold=90, `large_amounts` fraudster score is ~75 (amount_anomaly+new_merchant+high_risk_mcc). 75 < 90 → passes detection → issuer approves → `fraud_missed` (-500).
 
 ---
 
@@ -836,6 +1143,18 @@ powershell -ExecutionPolicy Bypass -File test_phase7.ps1
 | POST | `/fraud/consumer/attempt` | Run a fraud attempt through the full auth pipeline |
 | GET | `/fraud/stats` | Fraud counters, detection rate, false positive rate |
 | GET | `/fraud/actors` | All active fraudulent consumers and merchants |
+| POST | `/fraud/threshold` | Set the risk score threshold for decline decisions |
+| GET | `/fraud/threshold` | Current threshold and profile label |
+| GET | `/fraud/config` | Threshold, check weights, current fraud rate |
+| GET | `/fraud/baseline/{token}` | Behavioral baseline for a payment token |
+| GET | `/fraud/review/queue` | All review queue items with status counts |
+| POST | `/fraud/review/{id}/approve` | Approve a pending review item |
+| POST | `/fraud/review/{id}/reject` | Reject a pending review item |
+| GET | `/fraud/merchant/reputation/{merchant_id}` | Reputation record for a merchant |
+| GET | `/fraud/merchant/reputations` | All merchant reputations with category counts |
+| GET | `/fraud/issuer/profiles` | All three issuer risk profiles and which is active |
+| POST | `/fraud/issuer/profile` | Switch active issuer risk profile |
+| GET | `/fraud/issuer/profile` | Active profile details with effective threshold |
 
 ---
 
@@ -854,3 +1173,14 @@ curl.exe -X POST http://localhost:8000/transactions/authorize -H "Content-Type: 
 **Problem:** PowerShell 5.1 fails to parse `.ps1` files containing `while` or `for` loops that include `ConvertFrom-Json` calls and nested `if/else` blocks.
 
 **Workaround:** Paste commands inline into the terminal, or use PowerShell 7 (`pwsh.exe`).
+
+---
+
+## Documentation Updates
+
+| Date | Update |
+|------|--------|
+| 2026-06-08 | `README.md` updated with Part 2 section: fraud system overview, detection pipeline, issuer risk profiles, adaptive learning, seeded fraud data, and full fraud API reference |
+| 2026-06-08 | `insomnia_collection.json` regenerated with all Part 2 fraud endpoints: added MERCHANT REPUTATION, ISSUER RISK PROFILES, and ADAPTIVE LEARNING folder groups covering all 9 new endpoints from phases 8e-ii, 8e-iii, and 8e-iv |
+| 2026-06-11 | insomnia_collection.json regenerated with USE CASES folder -- 10 pre-configured test scenarios (UC1-UC10); all request URLs use double-curly-brace baseUrl variable syntax; collection pushed to origin/main |
+| 2026-06-11 | UC1 Declined Insufficient Funds verified working end-to-end in Insomnia; baseUrl resolves correctly against local server |

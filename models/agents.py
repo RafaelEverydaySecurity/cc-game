@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel, Field
 
@@ -110,3 +111,36 @@ class FraudulentMerchant(BaseModel):
     chargeback_count: int = 0
     is_active: bool = True
     created_at: str
+
+
+class MerchantReputation(BaseModel):
+    merchant_id: str
+    total_transactions: int = 0
+    total_fraud_transactions: int = 0
+    total_chargebacks: int = 0
+    fraud_rate: float = 0.0
+    chargeback_rate: float = 0.0
+    reputation_score: int = 100
+    risk_category: str = "standard"   # trusted | standard | elevated | high_risk
+    days_on_network: int = 0
+    last_updated: str = Field(
+        default_factory=lambda: datetime.utcnow().isoformat() + "Z"
+    )
+
+
+class IssuerRiskProfile(BaseModel):
+    profile_name: str   # conservative | balanced | aggressive
+    risk_threshold: int
+    description: str
+    false_positive_tolerance: str   # low | medium | high
+    fraud_tolerance: str            # low | medium | high
+
+
+class AdaptiveLearningState(BaseModel):
+    enabled: bool = False
+    total_correct_decisions: int = 0
+    total_incorrect_decisions: int = 0
+    accuracy_rate: float = 0.0
+    threshold_adjustments: int = 0
+    last_adjustment: Optional[str] = None
+    learning_log: list[dict] = Field(default_factory=list)

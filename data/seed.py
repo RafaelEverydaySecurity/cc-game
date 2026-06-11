@@ -1,3 +1,4 @@
+from datetime import datetime
 from models.agents import (
     BillingAddress,
     Consumer,
@@ -10,8 +11,35 @@ from models.agents import (
     Issuer,
     FraudulentConsumer,
     FraudulentMerchant,
+    MerchantReputation,
+    AdaptiveLearningState,
 )
-from models.transaction import Transaction, Dispute
+from models.transaction import Transaction, Dispute, ReviewQueueItem
+
+
+ISSUER_PROFILES = {
+    "conservative": {
+        "profile_name": "conservative",
+        "risk_threshold": 40,
+        "description": "Block anything suspicious. High false positive rate but catches more fraud.",
+        "false_positive_tolerance": "low",
+        "fraud_tolerance": "low",
+    },
+    "balanced": {
+        "profile_name": "balanced",
+        "risk_threshold": 60,
+        "description": "Balance between fraud prevention and customer experience.",
+        "false_positive_tolerance": "medium",
+        "fraud_tolerance": "medium",
+    },
+    "aggressive": {
+        "profile_name": "aggressive",
+        "risk_threshold": 80,
+        "description": "Approve more transactions. Prioritize customer experience over fraud prevention.",
+        "false_positive_tolerance": "high",
+        "fraud_tolerance": "high",
+    },
+}
 
 
 class GameState:
@@ -29,8 +57,14 @@ class GameState:
         self.leaderboard: list[dict] = []
         self.network_health: dict = {"status": "healthy", "congestion_level": 0}
         self.risk_threshold: int = 60
+        self.consumer_baselines: dict = {}
+        self.review_queue: dict[str, ReviewQueueItem] = {}
         self.fraudulent_consumers: dict[str, FraudulentConsumer] = {}
         self.fraudulent_merchants: dict[str, FraudulentMerchant] = {}
+        self.merchant_reputations: dict[str, MerchantReputation] = {}
+        self.active_issuer_profile: str = "balanced"
+        self.threshold_manually_overridden: bool = False
+        self.adaptive_learning: AdaptiveLearningState = AdaptiveLearningState()
         self.fraud_stats: dict = {
             "total_fraud_attempts": 0,
             "total_fraud_approved": 0,
@@ -202,8 +236,13 @@ def seed() -> None:
     state.event_log = []
     state.network_health = {"status": "healthy", "congestion_level": 0}
     state.risk_threshold = 60
+    state.consumer_baselines = {}
+    state.review_queue = {}
     state.fraudulent_consumers = {}
     state.fraudulent_merchants = {}
+    state.active_issuer_profile = "balanced"
+    state.threshold_manually_overridden = False
+    state.adaptive_learning = AdaptiveLearningState()
     state.fraud_stats = {
         "total_fraud_attempts": 0,
         "total_fraud_approved": 0,
@@ -211,6 +250,34 @@ def seed() -> None:
         "total_fraud_losses": 0.0,
         "total_false_positives": 0,
         "fraud_rate": 0.05,
+    }
+
+    # ── Merchant reputations — seeded with historical standing ────────────────
+    # MID-001 and MID-002 are established, trusted merchants (1 year on network).
+    # MID-003 (casino, high-risk MCC) is newer and starts at elevated risk.
+    _now = datetime.utcnow().isoformat() + "Z"
+    state.merchant_reputations = {
+        "MID-001": MerchantReputation(
+            merchant_id="MID-001",
+            reputation_score=100,
+            risk_category="trusted",
+            days_on_network=365,
+            last_updated=_now,
+        ),
+        "MID-002": MerchantReputation(
+            merchant_id="MID-002",
+            reputation_score=100,
+            risk_category="trusted",
+            days_on_network=365,
+            last_updated=_now,
+        ),
+        "MID-003": MerchantReputation(
+            merchant_id="MID-003",
+            reputation_score=50,
+            risk_category="elevated",
+            days_on_network=30,
+            last_updated=_now,
+        ),
     }
 
 

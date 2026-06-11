@@ -162,6 +162,108 @@ The following entities are seeded on every start/reset:
 
 ---
 
+## Part 2 — Fraud Detection System
+
+Part 2 extends the payment network with a real-time fraud detection system. You will learn how card networks actually detect, score, and decide on suspicious transactions — and what happens when the system gets it wrong.
+
+### What you will learn in Part 2
+
+- How a multi-signal fraud scoring pipeline works
+- Why risk thresholds exist and how they trade off fraud prevention against false positives
+- What a review queue is and how analysts approve or reject flagged transactions
+- How merchant reputation scores are built from transaction history
+- How issuer risk profiles change detection behavior network-wide
+- How adaptive learning adjusts detection thresholds based on past decisions
+
+### Fraud detection pipeline
+
+Every authorization is scored against six independent checks. If the total score meets or exceeds the configured threshold, the transaction is declined as suspected fraud.
+
+| Check | Points | Trigger |
+|-------|--------|---------|
+| `amount_anomaly` | +30 | Transaction amount is 3× or more above the token's median spend |
+| `velocity_exceeded` | +25 | 3 or more transactions from this token in the last 60 seconds |
+| `new_merchant` | +20 | Token has never transacted at this merchant before |
+| `high_risk_mcc` | +25 | Merchant MCC is in the high-risk category (e.g. 7995 gambling) |
+| `behavioral_deviation` | +25 or +10 | Amount or time-of-day deviates significantly from the token's baseline |
+| `merchant_reputation` | -30 to +30 | Adjusts score based on the merchant's historical fraud rate |
+
+Transactions scoring in `[30, threshold)` are held in a **review queue** instead of being auto-declined.
+
+### Issuer risk profiles
+
+The issuer's active risk profile sets the default threshold:
+
+| Profile | Threshold | Trade-off |
+|---------|-----------|-----------|
+| `conservative` | 40 | Catches more fraud, but generates more false positives |
+| `balanced` | 60 | Default — balanced detection and approval rate |
+| `aggressive` | 80 | Approves more transactions, but misses more fraud |
+
+Profiles can be overridden with `POST /fraud/threshold`. When you switch profiles, the override is cleared.
+
+### Adaptive learning
+
+Enable adaptive learning with `POST /fraud/learning/enable`. Once enabled, every correct or incorrect decision is recorded, and the threshold automatically adjusts:
+
+- **Fraud missed** (false negative): threshold lowers by 2 — catches more fraud next time
+- **False positive** (wrongly declined): threshold raises by 1 — approves more next time
+
+`GET /fraud/learning/summary` reports accuracy, threshold adjustment count, and current trend (`improving` / `stable` / `degrading`).
+
+### How to use the fraud system
+
+1. `POST /game/start` — seed the network
+2. `POST /fraud/consumer/inject` — inject a fraudulent consumer with a stolen token
+3. `POST /fraud/consumer/attempt` — run a fraud attempt through the full auth pipeline
+4. `GET /fraud/stats` — check detection rate and false positive rate
+5. `GET /fraud/review/queue` — inspect borderline transactions awaiting manual review
+6. `POST /fraud/review/{id}/approve` or `reject` — process review queue items
+7. `POST /fraud/learning/enable` — enable adaptive threshold adjustment
+8. `GET /fraud/learning/summary` — monitor how the system is learning
+
+### Seeded fraud data (Part 2)
+
+**Additional merchants seeded in Part 2:**
+- `MID-003` — Lucky Strike Casino — MCC 7995 (gambling) — high-risk MCC
+
+**Fraudulent consumer profiles** (injected on demand via `POST /fraud/consumer/inject`):
+
+| Profile | Behavior |
+|---------|----------|
+| `large_amounts` | Makes one very large purchase to drain credit before detection |
+| `high_velocity` | Makes rapid-fire small transactions to exhaust credit |
+| `new_merchant_hopper` | Visits unfamiliar merchants to avoid behavioral baseline detection |
+| `off_hours` | Transacts outside the cardholder's normal time-of-day window |
+
+### API reference — fraud system
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/fraud/consumer/inject` | Inject a fraudulent consumer with a stolen token |
+| POST | `/fraud/merchant/inject` | Inject a fraudulent merchant with a fraud-type MCC |
+| POST | `/fraud/consumer/attempt` | Run a fraud attempt through the full auth pipeline |
+| GET | `/fraud/stats` | Fraud counters, detection rate, and false positive rate |
+| GET | `/fraud/actors` | All active fraudulent consumers and merchants |
+| POST | `/fraud/threshold` | Set the risk score threshold (1-100) |
+| GET | `/fraud/threshold` | Current threshold and profile label |
+| GET | `/fraud/config` | Threshold, check weights, and current fraud rate |
+| GET | `/fraud/baseline/{token}` | Behavioral baseline for a payment token |
+| GET | `/fraud/review/queue` | All review queue items with status counts |
+| POST | `/fraud/review/{id}/approve` | Approve a pending review item |
+| POST | `/fraud/review/{id}/reject` | Reject a pending review item |
+| GET | `/fraud/merchant/reputation/{merchant_id}` | Reputation record for a merchant |
+| GET | `/fraud/merchant/reputations` | All merchant reputations with category counts |
+| GET | `/fraud/issuer/profiles` | All three issuer risk profiles |
+| POST | `/fraud/issuer/profile` | Switch active issuer risk profile |
+| GET | `/fraud/issuer/profile` | Active profile with effective threshold |
+| POST | `/fraud/learning/enable` | Enable adaptive learning |
+| POST | `/fraud/learning/disable` | Disable adaptive learning |
+| GET | `/fraud/learning/summary` | Accuracy rate, trend, and threshold adjustments |
+| GET | `/fraud/learning/log` | Full event log of all decisions and adjustments |
+
+---
+
 ## Known issues
 
 - **PowerShell 5.1 loop parsing bug** — `.ps1` files with `while`/`for` loops containing `ConvertFrom-Json` fail to parse. Workaround: use PowerShell 7 (`pwsh.exe`) or paste commands inline. All included test scripts use a flat (no-loop) pattern.

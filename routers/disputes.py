@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, field_validator
 from data.seed import state
 import agents.dispute as dispute_agent
+import agents.fraud_detector as fraud_detector
 import agents.scoring as scoring_agent
 
 router = APIRouter(prefix="/disputes", tags=["disputes"])
@@ -51,6 +52,9 @@ def merchant_respond(dispute_id: str, body: MerchantRespondRequest):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+    if dispute.chargeback_issued:
+        fraud_detector.update_merchant_reputation(dispute.merchant_id, False, True, state)
+
     points_earned = state.score - score_before
     return {
         **dispute.model_dump(),
@@ -69,6 +73,9 @@ def adjudicate_dispute(dispute_id: str, body: AdjudicateRequest):
         dispute = dispute_agent.adjudicate(dispute_id, body.found_for_consumer, state)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+    if dispute.chargeback_issued:
+        fraud_detector.update_merchant_reputation(dispute.merchant_id, False, True, state)
 
     points_earned = state.score - score_before
     if body.found_for_consumer:

@@ -3,7 +3,7 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, field_validator
 from data.seed import state
-from models.transaction import Transaction
+from models.transaction import Transaction, ReviewQueueItem
 import agents.consumer as consumer_agent
 import agents.merchant as merchant_agent
 import agents.acquirer as acquirer_agent
@@ -12,14 +12,21 @@ import agents.issuer as issuer_agent
 import agents.scoring as scoring_agent
 import agents.events as events_agent
 import agents.fraud_detector as fraud_detector
+import agents.adaptive_learning as adaptive_learning_agent
 
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 clearing_router = APIRouter(tags=["clearing"])
+debug_router = APIRouter(prefix="/debug", tags=["debug"])
 
 
 def _ts() -> str:
     return datetime.utcnow().isoformat() + "Z"
+
+
+def _is_fraud_token(payment_token: str) -> bool:
+    """True if this token is currently claimed by any fraudulent consumer."""
+    return any(fc.payment_token == payment_token for fc in state.fraudulent_consumers.values())
 
 
 class AuthorizeRequest(BaseModel):
@@ -48,6 +55,18 @@ class AuthorizeRequest(BaseModel):
         if not v.strip():
             raise ValueError("merchant_id must not be empty")
         return v
+
+
+@debug_router.get("/transactions")
+def debug_transactions():
+    """Returns all transaction IDs and their current status from state.transactions."""
+    return {
+        "count": len(state.transactions),
+        "transactions": {
+            txn_id: {"status": txn.status, "amount": txn.amount, "merchant_id": txn.merchant_id}
+            for txn_id, txn in state.transactions.items()
+        },
+    }
 
 
 @router.post("/authorize")
@@ -124,6 +143,7 @@ def authorize_transaction(body: AuthorizeRequest):
     fraud_assessment = fraud_detector.calculate_risk_score(
         body.payment_token, body.amount, body.merchant_id, state
     )
+    is_fraud = _is_fraud_token(body.payment_token)
 
     if fraud_assessment["recommendation"] == "decline":
         transaction_id = f"TXN-{uuid4().hex[:8].upper()}"
@@ -147,6 +167,23 @@ def authorize_transaction(body: AuthorizeRequest):
         )
         state.transactions[transaction_id] = transaction
         state.fraud_stats["total_fraud_blocked"] += 1
+        if is_fraud:
+            scoring_agent.award_points(
+                "fraud_blocked", 100, "Fraud attempt correctly blocked by detection", state
+            )
+            adaptive_learning_agent.record_correct_decision(
+                "fraud_blocked", fraud_assessment["risk_score"], fraud_assessment["signals"], state
+            )
+            fd_points = 100
+        else:
+            scoring_agent.award_points(
+                "false_positive", -50, "Legitimate transaction incorrectly blocked", state
+            )
+            adaptive_learning_agent.record_incorrect_decision(
+                "false_positive", fraud_assessment["risk_score"], fraud_assessment["signals"], state
+            )
+            state.fraud_stats["total_false_positives"] += 1
+            fd_points = -50
         return {
             "transaction_id": transaction_id,
             "status": "declined",
@@ -155,6 +192,56 @@ def authorize_transaction(body: AuthorizeRequest):
             "signals": fraud_assessment["signals"],
             "response_code": "05",
             "message": "Declined by fraud detection",
+            "score": state.score,
+            "rank": scoring_agent.get_rank(state.score),
+            "points_earned": fd_points,
+            "timestamp": _ts(),
+        }
+
+    # ── Review queue path (medium-risk: 30 ≤ score < threshold) ─────────────────
+    if fraud_assessment["recommendation"] == "review":
+        transaction_id = f"TXN-{uuid4().hex[:8].upper()}"
+        transaction = Transaction(
+            transaction_id=transaction_id,
+            consumer_id=consumer.consumer_id,
+            merchant_id=merchant.merchant_id,
+            acquirer_id=acquirer.acquirer_id,
+            network_id=state.network.network_id,
+            issuer_id=issuer_id,
+            payment_token=body.payment_token,
+            amount=body.amount,
+            currency=body.currency,
+            mcc=merchant.mcc,
+            status="pending_review",
+            created_at=now,
+            updated_at=now,
+            audit_trail=audit_trail,
+        )
+        state.transactions[transaction_id] = transaction
+
+        review_id = f"REV-{uuid4().hex[:8].upper()}"
+        review_item = ReviewQueueItem(
+            review_id=review_id,
+            transaction_id=transaction_id,
+            payment_token=body.payment_token,
+            merchant_id=body.merchant_id,
+            amount=body.amount,
+            risk_score=fraud_assessment["risk_score"],
+            signals=fraud_assessment["signals"],
+            status="pending",
+            queued_at=_ts(),
+        )
+        state.review_queue[review_id] = review_item
+
+        return {
+            "transaction_id": transaction_id,
+            "status": "pending_review",
+            "review_id": review_id,
+            "risk_score": fraud_assessment["risk_score"],
+            "signals": fraud_assessment["signals"],
+            "message": "Transaction flagged for manual review",
+            "score": state.score,
+            "points_earned": 0,
             "timestamp": _ts(),
         }
 
@@ -256,10 +343,23 @@ def authorize_transaction(body: AuthorizeRequest):
         merchant_agent.add_authorized_transaction(merchant.merchant_id, transaction_id, transaction.amount, state)
         consumer_agent.record_purchase(consumer.consumer_id, transaction_id, state)
         network_agent.log_transaction(transaction_id, state)
-        points_earned = 10
-        scoring_agent.award_points(
-            "authorization_approved", 10, "Successful authorization", state,
-        )
+        if is_fraud:
+            points_earned = -500
+            scoring_agent.award_points(
+                "fraud_missed", -500,
+                "Fraud attempt slipped through detection — transaction approved", state,
+            )
+            adaptive_learning_agent.record_incorrect_decision(
+                "fraud_missed", fraud_assessment["risk_score"], fraud_assessment["signals"], state
+            )
+        else:
+            points_earned = 10
+            scoring_agent.award_points(
+                "authorization_approved", 10, "Successful authorization", state,
+            )
+            adaptive_learning_agent.record_correct_decision(
+                "legitimate_approved", fraud_assessment["risk_score"], fraud_assessment["signals"], state
+            )
     elif decision["response_code"] in ("05", "65"):
         transaction.status = "declined"
         transaction.decline_code = decision["response_code"]
@@ -618,6 +718,13 @@ def run_settlement():
         txn.merchant_payout = merchant_payout
         txn.status = "settled"
         txn.updated_at = now
+
+        fraud_detector.update_merchant_reputation(txn.merchant_id, False, False, state)
+
+        # Refresh behavioral baseline for this token now that the txn is settled
+        state.consumer_baselines[txn.payment_token] = (
+            fraud_detector.build_consumer_baseline(txn.payment_token, state)
+        )
 
         interchange = txn.interchange_fee or 0.0
         assessment = txn.assessment_fee or 0.0

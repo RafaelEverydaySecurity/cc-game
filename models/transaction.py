@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import List, Optional
 from pydantic import BaseModel
 
 
@@ -17,6 +17,20 @@ class Dispute(BaseModel):
     created_at: str
     updated_at: str
     audit_trail: list[dict] = []
+
+
+class ReviewQueueItem(BaseModel):
+    review_id: str
+    transaction_id: str
+    payment_token: str
+    merchant_id: str
+    amount: float
+    risk_score: int
+    signals: List[str]
+    status: str  # pending | approved | rejected
+    queued_at: str
+    reviewed_at: Optional[str] = None
+    reviewer_decision: Optional[str] = None
 
 
 class Transaction(BaseModel):

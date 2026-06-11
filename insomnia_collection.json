@@ -1,708 +1,1175 @@
 {
   "_type": "export",
   "__export_format": 4,
-  "__export_date": "2026-06-05T19:00:00.000Z",
-  "__export_source": "cc-game collection v1.0.0",
+  "__export_date": "2026-06-11T00:00:00.000Z",
+  "__export_source": "claude-code",
   "resources": [
     {
-      "_id": "wrk_cc_game",
+      "_id": "wrk_ccgame001",
+      "_type": "workspace",
       "parentId": null,
-      "modified": 1780704000000,
-      "created": 1780704000000,
       "name": "cc-game",
-      "description": "Credit Card Network Simulation v1.0.0 — Consumer -> Merchant -> Acquirer -> Network -> Issuer. Start the server with: uvicorn main:app --reload",
-      "scope": "collection",
-      "_type": "workspace"
+      "description": "Credit Card Game API — payments lifecycle simulation with fraud detection",
+      "created": 1749340800000,
+      "modified": 1749340800000,
+      "scope": "collection"
     },
     {
-      "_id": "env_base_cc_game",
-      "parentId": "wrk_cc_game",
-      "modified": 1780704000000,
-      "created": 1780704000000,
+      "_id": "env_ccgame_base",
+      "_type": "environment",
+      "parentId": "wrk_ccgame001",
       "name": "Base Environment",
       "data": {
         "base_url": "http://localhost:8000",
         "transaction_id": "TXN-XXXXX",
-        "dispute_id": "DIS-XXXXX"
+        "dispute_id": "DIS-XXXXX",
+        "review_id": "REV-XXXXX",
+        "fraudulent_consumer_id": "FRAUD-CON-XXXXX",
+        "payment_token": "4111110000001001"
       },
       "dataPropertyOrder": null,
       "color": null,
       "isPrivate": false,
-      "metaSortKey": 1780704000000,
-      "_type": "environment"
+      "created": 1749340800000,
+      "modified": 1749340800000,
+      "metaSortKey": 1749340800000
     },
+
     {
       "_id": "fld_game_controls",
-      "parentId": "wrk_cc_game",
-      "modified": 1780704000000,
-      "created": 1780704000000,
+      "_type": "request_group",
+      "parentId": "wrk_ccgame001",
       "name": "GAME CONTROLS",
-      "description": "Start, reset, and inspect the full game state. Run /game/start first to seed the network.",
-      "environment": {},
-      "environmentPropertyOrder": null,
-      "metaSortKey": -700000,
-      "_type": "request_group"
+      "description": "Start, reset, and inspect game state",
+      "created": 1749340800000,
+      "modified": 1749340800000,
+      "metaSortKey": -100
     },
     {
       "_id": "fld_transactions",
-      "parentId": "wrk_cc_game",
-      "modified": 1780704000000,
-      "created": 1780704000000,
+      "_type": "request_group",
+      "parentId": "wrk_ccgame001",
       "name": "TRANSACTIONS",
-      "description": "Authorize, capture, and void individual transactions. Lifecycle: authorize -> capture -> (clear + settle via BATCH AND SETTLEMENT).",
-      "environment": {},
-      "environmentPropertyOrder": null,
-      "metaSortKey": -600000,
-      "_type": "request_group"
+      "description": "Authorization, capture, and void",
+      "created": 1749340800000,
+      "modified": 1749340800000,
+      "metaSortKey": -200
     },
     {
       "_id": "fld_batch_settlement",
-      "parentId": "wrk_cc_game",
-      "modified": 1780704000000,
-      "created": 1780704000000,
+      "_type": "request_group",
+      "parentId": "wrk_ccgame001",
       "name": "BATCH AND SETTLEMENT",
-      "description": "Clear all captured transactions in one batch, then run settlement to pay merchants net of MDR fees.",
-      "environment": {},
-      "environmentPropertyOrder": null,
-      "metaSortKey": -500000,
-      "_type": "request_group"
+      "description": "Clearing and settlement lifecycle",
+      "created": 1749340800000,
+      "modified": 1749340800000,
+      "metaSortKey": -300
     },
     {
       "_id": "fld_game_loop",
-      "parentId": "wrk_cc_game",
-      "modified": 1780704000000,
-      "created": 1780704000000,
+      "_type": "request_group",
+      "parentId": "wrk_ccgame001",
       "name": "GAME LOOP",
-      "description": "Auto-run multiple rounds of the full payment lifecycle (authorize, capture, clear, settle) with random events.",
-      "environment": {},
-      "environmentPropertyOrder": null,
-      "metaSortKey": -400000,
-      "_type": "request_group"
+      "description": "Automated multi-round lifecycle",
+      "created": 1749340800000,
+      "modified": 1749340800000,
+      "metaSortKey": -400
     },
     {
       "_id": "fld_leaderboard",
-      "parentId": "wrk_cc_game",
-      "modified": 1780704000000,
-      "created": 1780704000000,
+      "_type": "request_group",
+      "parentId": "wrk_ccgame001",
       "name": "LEADERBOARD",
-      "description": "Submit your current score under a player name and view the top 10 entries.",
-      "environment": {},
-      "environmentPropertyOrder": null,
-      "metaSortKey": -300000,
-      "_type": "request_group"
+      "description": "Submit and retrieve leaderboard scores",
+      "created": 1749340800000,
+      "modified": 1749340800000,
+      "metaSortKey": -500
     },
     {
       "_id": "fld_disputes",
-      "parentId": "wrk_cc_game",
-      "modified": 1780704000000,
-      "created": 1780704000000,
+      "_type": "request_group",
+      "parentId": "wrk_ccgame001",
       "name": "DISPUTES",
-      "description": "Full dispute lifecycle: open -> merchant responds (accept/contest) -> adjudicate. Requires a settled transaction_id.",
-      "environment": {},
-      "environmentPropertyOrder": null,
-      "metaSortKey": -200000,
-      "_type": "request_group"
+      "description": "Open, respond to, and adjudicate chargebacks",
+      "created": 1749340800000,
+      "modified": 1749340800000,
+      "metaSortKey": -600
+    },
+    {
+      "_id": "fld_fraud_actors",
+      "_type": "request_group",
+      "parentId": "wrk_ccgame001",
+      "name": "FRAUD ACTORS",
+      "description": "Inject fraudulent consumers and merchants",
+      "created": 1749340800000,
+      "modified": 1749340800000,
+      "metaSortKey": -700
+    },
+    {
+      "_id": "fld_fraud_detection",
+      "_type": "request_group",
+      "parentId": "wrk_ccgame001",
+      "name": "FRAUD DETECTION",
+      "description": "Fraud stats, config, threshold, and behavioral baselines",
+      "created": 1749340800000,
+      "modified": 1749340800000,
+      "metaSortKey": -800
+    },
+    {
+      "_id": "fld_fraud_review_queue",
+      "_type": "request_group",
+      "parentId": "wrk_ccgame001",
+      "name": "FRAUD REVIEW QUEUE",
+      "description": "Manual review queue for borderline fraud detections",
+      "created": 1749340800000,
+      "modified": 1749340800000,
+      "metaSortKey": -900
+    },
+    {
+      "_id": "fld_merchant_reputation",
+      "_type": "request_group",
+      "parentId": "wrk_ccgame001",
+      "name": "MERCHANT REPUTATION",
+      "description": "Merchant reputation scores built from transaction history",
+      "created": 1749340800000,
+      "modified": 1749340800000,
+      "metaSortKey": -930
+    },
+    {
+      "_id": "fld_issuer_profiles",
+      "_type": "request_group",
+      "parentId": "wrk_ccgame001",
+      "name": "ISSUER RISK PROFILES",
+      "description": "Conservative, balanced, and aggressive issuer risk profiles",
+      "created": 1749340800000,
+      "modified": 1749340800000,
+      "metaSortKey": -960
+    },
+    {
+      "_id": "fld_adaptive_learning",
+      "_type": "request_group",
+      "parentId": "wrk_ccgame001",
+      "name": "ADAPTIVE LEARNING",
+      "description": "Adaptive threshold adjustment based on past fraud decisions",
+      "created": 1749340800000,
+      "modified": 1749340800000,
+      "metaSortKey": -990
     },
     {
       "_id": "fld_health",
-      "parentId": "wrk_cc_game",
-      "modified": 1780704000000,
-      "created": 1780704000000,
+      "_type": "request_group",
+      "parentId": "wrk_ccgame001",
       "name": "HEALTH",
-      "description": "Server health check. Returns status, service name, and version.",
-      "environment": {},
-      "environmentPropertyOrder": null,
-      "metaSortKey": -100000,
-      "_type": "request_group"
+      "description": "Server health check",
+      "created": 1749340800000,
+      "modified": 1749340800000,
+      "metaSortKey": -1000
     },
     {
+      "_id": "fld_use_cases",
+      "_type": "request_group",
+      "parentId": "wrk_ccgame001",
+      "name": "USE CASES",
+      "description": "Pre-configured end-to-end scenarios demonstrating key payment and fraud flows",
+      "created": 1749340800000,
+      "modified": 1749340800000,
+      "metaSortKey": -1100
+    },
+
+    {
       "_id": "req_game_start",
+      "_type": "request",
       "parentId": "fld_game_controls",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/game/start",
-      "name": "Start Game",
-      "description": "Wipes all state and reseeds from scratch: 2 consumers (Jane Doe $5k, Bob Smith $2.5k), 2 merchants (Acme Electronics MCC 5734, Java Junction MCC 5812), acquirer First Commerce Bank (MDR 2.8% + $0.10), Visa network, issuer Capital Trust Bank. Score resets to 0. Leaderboard is NOT reset.",
+      "name": "POST /game/start",
+      "description": "Wipe all state, reseed, and start a new game",
       "method": "POST",
-      "body": {
-        "mimeType": "application/json",
-        "text": ""
-      },
-      "parameters": [],
+      "url": "{{base_url}}/game/start",
       "headers": [
-        { "name": "Content-Type", "value": "application/json" }
+        { "id": "hdr_game_start_ct", "name": "Content-Type", "value": "application/json" }
       ],
+      "body": { "mimeType": "application/json", "text": "" },
+      "parameters": [],
       "authentication": {},
-      "metaSortKey": -1001,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -100,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
     {
       "_id": "req_game_reset",
+      "_type": "request",
       "parentId": "fld_game_controls",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/game/reset",
-      "name": "Reset Game",
-      "description": "Identical to /game/start: wipes all transactions, disputes, score, and event log, then reseeds. Leaderboard entries survive the reset.",
+      "name": "POST /game/reset",
+      "description": "Wipe all state and reseed (same effect as /game/start)",
       "method": "POST",
-      "body": {
-        "mimeType": "application/json",
-        "text": ""
-      },
-      "parameters": [],
+      "url": "{{base_url}}/game/reset",
       "headers": [
-        { "name": "Content-Type", "value": "application/json" }
+        { "id": "hdr_game_reset_ct", "name": "Content-Type", "value": "application/json" }
       ],
+      "body": { "mimeType": "application/json", "text": "" },
+      "parameters": [],
       "authentication": {},
-      "metaSortKey": -1002,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -200,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
     {
       "_id": "req_game_state",
+      "_type": "request",
       "parentId": "fld_game_controls",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/game/state",
-      "name": "Full Game State",
-      "description": "Complete snapshot of all five agents (consumers, merchants, acquirer, network, issuer) and every transaction. Includes current score, rank, and network health. Large response — use specific sub-endpoints when you only need one agent.",
+      "name": "GET /game/state",
+      "description": "Full snapshot of all agents, transactions, and game state",
       "method": "GET",
+      "url": "{{base_url}}/game/state",
+      "headers": [],
       "body": {},
       "parameters": [],
-      "headers": [],
       "authentication": {},
-      "metaSortKey": -1003,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -300,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
     {
       "_id": "req_game_state_consumers",
+      "_type": "request",
       "parentId": "fld_game_controls",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/game/state/consumers",
-      "name": "Consumer Accounts",
-      "description": "Lists all consumer accounts with available credit and purchase counts. Consumers are the cardholders — they initiate purchases using payment tokens. Available credit decreases immediately when an authorization hold is placed.",
+      "name": "GET /game/state/consumers",
+      "description": "Consumer accounts with available credit and card status",
       "method": "GET",
+      "url": "{{base_url}}/game/state/consumers",
+      "headers": [],
       "body": {},
       "parameters": [],
-      "headers": [],
       "authentication": {},
-      "metaSortKey": -1004,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -400,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
     {
       "_id": "req_game_state_merchants",
+      "_type": "request",
       "parentId": "fld_game_controls",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/game/state/merchants",
-      "name": "Merchant Accounts",
-      "description": "Lists all merchant accounts with MCC, channel, entry mode, chargeback ratio, authorized transaction count, current batch ID, funded account balance, and batch summary. Merchants receive net payment (amount minus MDR) after settlement runs.",
+      "name": "GET /game/state/merchants",
+      "description": "Merchant accounts with chargeback ratios, batch summary, and funded balance",
       "method": "GET",
+      "url": "{{base_url}}/game/state/merchants",
+      "headers": [],
       "body": {},
       "parameters": [],
-      "headers": [],
       "authentication": {},
-      "metaSortKey": -1005,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -500,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
     {
       "_id": "req_game_state_issuer",
+      "_type": "request",
       "parentId": "fld_game_controls",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/game/state/issuer",
-      "name": "Issuer Accounts",
-      "description": "Issuer (Capital Trust Bank) consumer accounts with card status, available credit, current balance, and velocity counters. Also lists all open authorization holds placed against each account.",
+      "name": "GET /game/state/issuer",
+      "description": "Issuer accounts with open authorization holds and posted transactions",
       "method": "GET",
+      "url": "{{base_url}}/game/state/issuer",
+      "headers": [],
       "body": {},
       "parameters": [],
-      "headers": [],
       "authentication": {},
-      "metaSortKey": -1006,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -600,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
     {
       "_id": "req_game_score",
+      "_type": "request",
       "parentId": "fld_game_controls",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/game/score",
-      "name": "Score and History",
-      "description": "Current score, rank, full score history (every action with points and running total), and transaction stats (approved, declined, settled, voided, approval rate).",
+      "name": "GET /game/score",
+      "description": "Current score, rank, full score history, and transaction stats",
       "method": "GET",
+      "url": "{{base_url}}/game/score",
+      "headers": [],
       "body": {},
       "parameters": [],
-      "headers": [],
       "authentication": {},
-      "metaSortKey": -1007,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -700,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
     {
       "_id": "req_game_stats",
+      "_type": "request",
       "parentId": "fld_game_controls",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/game/stats",
-      "name": "Detailed Stats",
-      "description": "Aggregated statistics: total volume, interchange fees, assessment fees, MDR fees, merchant payouts, approval rate, average transaction amount, best merchant by volume, most active consumer, network health, and random event summary.",
+      "name": "GET /game/stats",
+      "description": "Aggregated stats: volume, fees, approval rate, best merchant, most active consumer",
       "method": "GET",
+      "url": "{{base_url}}/game/stats",
+      "headers": [],
       "body": {},
       "parameters": [],
-      "headers": [],
       "authentication": {},
-      "metaSortKey": -1008,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -800,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
     {
       "_id": "req_game_events_log",
+      "_type": "request",
       "parentId": "fld_game_controls",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/game/events/log",
-      "name": "Events Log",
-      "description": "All random events that have fired this session with timestamps, point impacts, and aggregate stats (total events, most common event, total points from events). Events fire probabilistically at each lifecycle stage.",
+      "name": "GET /game/events/log",
+      "description": "Full random event log with totals and most-common event",
       "method": "GET",
+      "url": "{{base_url}}/game/events/log",
+      "headers": [],
       "body": {},
       "parameters": [],
-      "headers": [],
       "authentication": {},
-      "metaSortKey": -1009,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -900,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
+
     {
-      "_id": "req_authorize",
+      "_id": "req_txn_authorize",
+      "_type": "request",
       "parentId": "fld_transactions",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/transactions/authorize",
-      "name": "Authorize",
-      "description": "Full 5-agent authorization pipeline: Consumer token validation -> Merchant validation -> Acquirer validation -> Network BIN routing -> Issuer approve/decline. The issuer checks card status, available credit (code 51), velocity (code 65), and fraud score (code 05). On approval, places an authorization hold at the issuer and decrements available_credit.",
+      "name": "POST /transactions/authorize",
+      "description": "Run the full 5-agent authorization pipeline for a payment",
       "method": "POST",
+      "url": "{{base_url}}/transactions/authorize",
+      "headers": [
+        { "id": "hdr_txn_auth_ct", "name": "Content-Type", "value": "application/json" }
+      ],
       "body": {
         "mimeType": "application/json",
-        "text": "{\n  \"payment_token\": \"4111110000001001\",\n  \"merchant_id\": \"MID-001\",\n  \"amount\": 64.20\n}"
+        "text": "{\"payment_token\":\"4111110000001001\",\"merchant_id\":\"MID-001\",\"amount\":64.20}"
       },
       "parameters": [],
-      "headers": [
-        { "name": "Content-Type", "value": "application/json" }
-      ],
       "authentication": {},
-      "metaSortKey": -2001,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -100,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
     {
-      "_id": "req_capture",
+      "_id": "req_txn_capture",
+      "_type": "request",
       "parentId": "fld_transactions",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/transactions/{{ transaction_id }}/capture",
-      "name": "Capture",
-      "description": "Captures an authorized hold and moves it into the merchant's settlement batch. Requires status == 'authorized' and a non-expired hold at the issuer (7-day window). Copy the transaction_id from the authorize response and set it as the transaction_id environment variable.",
+      "name": "POST /transactions/{id}/capture",
+      "description": "Capture an authorized hold; validates status and hold expiry",
       "method": "POST",
-      "body": {
-        "mimeType": "application/json",
-        "text": ""
-      },
-      "parameters": [],
+      "url": "{{base_url}}/transactions/{{transaction_id}}/capture",
       "headers": [
-        { "name": "Content-Type", "value": "application/json" }
+        { "id": "hdr_txn_capture_ct", "name": "Content-Type", "value": "application/json" }
       ],
+      "body": { "mimeType": "application/json", "text": "" },
+      "parameters": [],
       "authentication": {},
-      "metaSortKey": -2002,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -200,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
     {
-      "_id": "req_void",
+      "_id": "req_txn_void",
+      "_type": "request",
       "parentId": "fld_transactions",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/transactions/{{ transaction_id }}/void",
-      "name": "Void",
-      "description": "Voids an authorized hold before capture. Releases the issuer hold and restores consumer available_credit. Requires status == 'authorized'. Cannot void a captured transaction — use the dispute flow post-settlement instead.",
+      "name": "POST /transactions/{id}/void",
+      "description": "Void an authorized hold; releases credit and cancels the transaction",
       "method": "POST",
-      "body": {
-        "mimeType": "application/json",
-        "text": ""
-      },
-      "parameters": [],
+      "url": "{{base_url}}/transactions/{{transaction_id}}/void",
       "headers": [
-        { "name": "Content-Type", "value": "application/json" }
+        { "id": "hdr_txn_void_ct", "name": "Content-Type", "value": "application/json" }
       ],
+      "body": { "mimeType": "application/json", "text": "" },
+      "parameters": [],
       "authentication": {},
-      "metaSortKey": -2003,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -300,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
+
     {
-      "_id": "req_clear",
+      "_id": "req_batch_clear",
+      "_type": "request",
       "parentId": "fld_batch_settlement",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/batch/clear",
-      "name": "Clear Batch",
-      "description": "Clears all captured transactions in a single batch. For each transaction: calculates interchange fee (per MCC — 2.1% for 5734, 1.9% for 5812) and network assessment fee (0.14% + $0.0195). Posts transactions to the issuer. Sets status to 'cleared'. Returns batch_id, total amount, and fee totals.",
+      "name": "POST /batch/clear",
+      "description": "Batch-clear all captured transactions and calculate interchange and assessment fees",
       "method": "POST",
-      "body": {
-        "mimeType": "application/json",
-        "text": ""
-      },
-      "parameters": [],
+      "url": "{{base_url}}/batch/clear",
       "headers": [
-        { "name": "Content-Type", "value": "application/json" }
+        { "id": "hdr_batch_clear_ct", "name": "Content-Type", "value": "application/json" }
       ],
+      "body": { "mimeType": "application/json", "text": "" },
+      "parameters": [],
       "authentication": {},
-      "metaSortKey": -3001,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -100,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
     {
-      "_id": "req_settle",
+      "_id": "req_settlement_run",
+      "_type": "request",
       "parentId": "fld_batch_settlement",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/settlement/run",
-      "name": "Run Settlement",
-      "description": "Settles all cleared transactions. For each: calculates MDR fee (2.8% + $0.10) and merchant payout (amount - MDR). Credits merchant account_balance. Sets status to 'settled'. Resets network congestion. Returns net positions: issuer_paid, network_fees, interchange_paid_to_issuer, acquirer_received, merchant_received.",
+      "name": "POST /settlement/run",
+      "description": "Settle cleared transactions, fund merchants, and reset network congestion",
       "method": "POST",
-      "body": {
-        "mimeType": "application/json",
-        "text": ""
-      },
-      "parameters": [],
+      "url": "{{base_url}}/settlement/run",
       "headers": [
-        { "name": "Content-Type", "value": "application/json" }
+        { "id": "hdr_settle_ct", "name": "Content-Type", "value": "application/json" }
       ],
+      "body": { "mimeType": "application/json", "text": "" },
+      "parameters": [],
       "authentication": {},
-      "metaSortKey": -3002,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -200,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
+
     {
-      "_id": "req_loop_run",
+      "_id": "req_game_loop_run",
+      "_type": "request",
       "parentId": "fld_game_loop",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/game/loop/run",
-      "name": "Run Loop",
-      "description": "Automatically runs N rounds of the full lifecycle (authorize, capture, clear, settle) picking random consumers and merchants each round. Fires all four event types per round. Stops early if score drops below -50. rounds must be 1-20. speed must be 'fast' or 'slow' (slow adds 0.5s delay between rounds).",
+      "name": "POST /game/loop/run",
+      "description": "Auto-run N rounds of the full lifecycle (authorize → capture → clear → settle)",
       "method": "POST",
+      "url": "{{base_url}}/game/loop/run",
+      "headers": [
+        { "id": "hdr_loop_ct", "name": "Content-Type", "value": "application/json" }
+      ],
       "body": {
         "mimeType": "application/json",
-        "text": "{\n  \"rounds\": 5,\n  \"speed\": \"fast\"\n}"
+        "text": "{\"rounds\":5,\"speed\":\"fast\"}"
       },
       "parameters": [],
-      "headers": [
-        { "name": "Content-Type", "value": "application/json" }
-      ],
       "authentication": {},
-      "metaSortKey": -4001,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -100,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
+
     {
       "_id": "req_leaderboard_submit",
+      "_type": "request",
       "parentId": "fld_leaderboard",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/game/leaderboard/submit",
-      "name": "Submit Score",
-      "description": "Submits the current score to the leaderboard under a player name. Snapshots the current transaction count and approval rate at submission time. player_name must be non-empty and 20 characters or fewer. Multiple submissions per player are allowed. Leaderboard survives game reset.",
+      "name": "POST /game/leaderboard/submit",
+      "description": "Submit current score under a player name to the leaderboard",
       "method": "POST",
+      "url": "{{base_url}}/game/leaderboard/submit",
+      "headers": [
+        { "id": "hdr_lb_submit_ct", "name": "Content-Type", "value": "application/json" }
+      ],
       "body": {
         "mimeType": "application/json",
-        "text": "{\n  \"player_name\": \"Player1\"\n}"
+        "text": "{\"player_name\":\"Player1\"}"
       },
       "parameters": [],
-      "headers": [
-        { "name": "Content-Type", "value": "application/json" }
-      ],
       "authentication": {},
-      "metaSortKey": -5001,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -100,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
     {
       "_id": "req_leaderboard_get",
+      "_type": "request",
       "parentId": "fld_leaderboard",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/game/leaderboard",
-      "name": "Get Leaderboard",
-      "description": "Returns the top 10 leaderboard entries sorted by score descending. Ties broken by submission time ascending (earlier submission wins on equal score). Each entry includes player name, score, rank title, total transactions, approval rate, and position.",
+      "name": "GET /game/leaderboard",
+      "description": "Top 10 leaderboard entries sorted by score descending",
       "method": "GET",
+      "url": "{{base_url}}/game/leaderboard",
+      "headers": [],
       "body": {},
       "parameters": [],
-      "headers": [],
       "authentication": {},
-      "metaSortKey": -5002,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -200,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
+
     {
       "_id": "req_dispute_open",
+      "_type": "request",
       "parentId": "fld_disputes",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/disputes/{{ transaction_id }}",
-      "name": "Open Dispute",
-      "description": "Opens a consumer dispute on a settled transaction. Issues provisional credit to the consumer (restores available_credit by the transaction amount). Sets dispute status to 'open'. reason must be at least 10 characters. Costs -5 points. Set transaction_id env var to a settled transaction ID before sending.",
+      "name": "POST /disputes/{transaction_id}",
+      "description": "Open a dispute on a settled transaction and issue provisional credit to the consumer",
       "method": "POST",
+      "url": "{{base_url}}/disputes/{{transaction_id}}",
+      "headers": [
+        { "id": "hdr_dispute_open_ct", "name": "Content-Type", "value": "application/json" }
+      ],
       "body": {
         "mimeType": "application/json",
-        "text": "{\n  \"reason\": \"Item never received\"\n}"
+        "text": "{\"reason\":\"Item never received\"}"
       },
       "parameters": [],
-      "headers": [
-        { "name": "Content-Type", "value": "application/json" }
-      ],
       "authentication": {},
-      "metaSortKey": -6001,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -100,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
     {
       "_id": "req_dispute_respond",
+      "_type": "request",
       "parentId": "fld_disputes",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/disputes/{{ dispute_id }}/respond",
-      "name": "Merchant Respond",
-      "description": "Merchant accepts or contests an open dispute. accept: true — merchant concedes, chargeback is issued immediately (-10 pts, merchant account debited, chargeback_ratio +0.001, status -> merchant_accepted). accept: false — merchant contests with evidence, status -> merchant_contested, escalates to adjudication. Set dispute_id env var to the dispute_id from Open Dispute response.",
+      "name": "POST /disputes/{dispute_id}/respond",
+      "description": "Merchant accepts or contests an open dispute",
       "method": "POST",
+      "url": "{{base_url}}/disputes/{{dispute_id}}/respond",
+      "headers": [
+        { "id": "hdr_dispute_respond_ct", "name": "Content-Type", "value": "application/json" }
+      ],
       "body": {
         "mimeType": "application/json",
-        "text": "{\n  \"response\": \"Customer received item\",\n  \"accept\": false\n}"
+        "text": "{\"response\":\"Customer received item\",\"accept\":false}"
       },
       "parameters": [],
-      "headers": [
-        { "name": "Content-Type", "value": "application/json" }
-      ],
       "authentication": {},
-      "metaSortKey": -6002,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -200,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
     {
       "_id": "req_dispute_adjudicate",
+      "_type": "request",
       "parentId": "fld_disputes",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/disputes/{{ dispute_id }}/adjudicate",
-      "name": "Adjudicate",
-      "description": "Final ruling on a contested dispute (status must be merchant_contested). found_for_consumer: true — chargeback issued, merchant debited, -15 pts, provisional credit kept, status -> resolved_consumer. found_for_consumer: false — provisional credit reversed (consumer credit decremented), +10 pts, status -> resolved_merchant. Set dispute_id env var before sending.",
+      "name": "POST /disputes/{dispute_id}/adjudicate",
+      "description": "Issuer final ruling on a contested dispute",
       "method": "POST",
+      "url": "{{base_url}}/disputes/{{dispute_id}}/adjudicate",
+      "headers": [
+        { "id": "hdr_dispute_adjudicate_ct", "name": "Content-Type", "value": "application/json" }
+      ],
       "body": {
         "mimeType": "application/json",
-        "text": "{\n  \"found_for_consumer\": true\n}"
+        "text": "{\"found_for_consumer\":true}"
       },
       "parameters": [],
-      "headers": [
-        { "name": "Content-Type", "value": "application/json" }
-      ],
       "authentication": {},
-      "metaSortKey": -6003,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -300,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
     {
       "_id": "req_disputes_list",
+      "_type": "request",
       "parentId": "fld_disputes",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/disputes",
-      "name": "List Disputes",
-      "description": "All disputes for the current session with counts (total, open, resolved) and chargeback rate (chargebacks issued / settled transactions). Each dispute includes full audit trail showing every status transition.",
+      "name": "GET /disputes",
+      "description": "All disputes with counts and overall chargeback rate",
       "method": "GET",
+      "url": "{{base_url}}/disputes",
+      "headers": [],
       "body": {},
       "parameters": [],
-      "headers": [],
       "authentication": {},
-      "metaSortKey": -6004,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -400,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
     {
       "_id": "req_dispute_get",
+      "_type": "request",
       "parentId": "fld_disputes",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/disputes/{{ dispute_id }}",
-      "name": "Get Dispute",
-      "description": "Single dispute by ID with full audit trail, current status, provisional credit state, merchant response, and issuer decision. Set dispute_id env var to the dispute_id from Open Dispute response.",
+      "name": "GET /disputes/{dispute_id}",
+      "description": "Single dispute record with full audit trail",
       "method": "GET",
+      "url": "{{base_url}}/disputes/{{dispute_id}}",
+      "headers": [],
       "body": {},
       "parameters": [],
-      "headers": [],
       "authentication": {},
-      "metaSortKey": -6005,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -500,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+
+    {
+      "_id": "req_fraud_consumer_inject",
+      "_type": "request",
+      "parentId": "fld_fraud_actors",
+      "name": "POST /fraud/consumer/inject",
+      "description": "Inject a fraudulent consumer who steals a victim's payment token",
+      "method": "POST",
+      "url": "{{base_url}}/fraud/consumer/inject",
+      "headers": [
+        { "id": "hdr_fraud_con_inject_ct", "name": "Content-Type", "value": "application/json" }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"fraud_profile\":\"high_velocity\"}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -100,
+      "created": 1749340800000,
+      "modified": 1749340800000
     },
     {
-      "_id": "req_health",
-      "parentId": "fld_health",
-      "modified": 1780704000000,
-      "created": 1780704000000,
-      "url": "{{ base_url }}/health",
-      "name": "Health Check",
-      "description": "Returns {status: ok, service: cc-game, version: 1.0.0}. Use this to confirm the server is running before sending other requests.",
+      "_id": "req_fraud_merchant_inject",
+      "_type": "request",
+      "parentId": "fld_fraud_actors",
+      "name": "POST /fraud/merchant/inject",
+      "description": "Inject a fraudulent merchant with a fraud-type MCC",
+      "method": "POST",
+      "url": "{{base_url}}/fraud/merchant/inject",
+      "headers": [
+        { "id": "hdr_fraud_mer_inject_ct", "name": "Content-Type", "value": "application/json" }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"fraud_type\":\"transaction_splitting\"}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -200,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_fraud_consumer_attempt",
+      "_type": "request",
+      "parentId": "fld_fraud_actors",
+      "name": "POST /fraud/consumer/attempt",
+      "description": "Run a fraud attempt through the full 5-agent authorization pipeline",
+      "method": "POST",
+      "url": "{{base_url}}/fraud/consumer/attempt",
+      "headers": [
+        { "id": "hdr_fraud_attempt_ct", "name": "Content-Type", "value": "application/json" }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"fraudulent_consumer_id\":\"{{fraudulent_consumer_id}}\",\"merchant_id\":\"MID-001\"}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -300,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_fraud_actors",
+      "_type": "request",
+      "parentId": "fld_fraud_actors",
+      "name": "GET /fraud/actors",
+      "description": "All injected fraudulent consumers and merchants",
       "method": "GET",
+      "url": "{{base_url}}/fraud/actors",
+      "headers": [],
       "body": {},
       "parameters": [],
-      "headers": [],
       "authentication": {},
-      "metaSortKey": -7001,
-      "isPrivate": false,
-      "settingStoreCookies": true,
-      "settingSendCookies": true,
-      "settingDisableRenderRequestBody": false,
-      "settingEncodeUrl": true,
-      "settingRebuildPath": true,
-      "settingFollowRedirects": "global",
-      "_type": "request"
+      "metaSortKey": -400,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+
+    {
+      "_id": "req_fraud_stats",
+      "_type": "request",
+      "parentId": "fld_fraud_detection",
+      "name": "GET /fraud/stats",
+      "description": "Fraud counters, detection rate, and false positive rate",
+      "method": "GET",
+      "url": "{{base_url}}/fraud/stats",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -100,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_fraud_config",
+      "_type": "request",
+      "parentId": "fld_fraud_detection",
+      "name": "GET /fraud/config",
+      "description": "Current fraud detection config: threshold, profile, check weights, and fraud rate",
+      "method": "GET",
+      "url": "{{base_url}}/fraud/config",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -200,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_fraud_threshold_get",
+      "_type": "request",
+      "parentId": "fld_fraud_detection",
+      "name": "GET /fraud/threshold",
+      "description": "Current risk score threshold and its classification profile",
+      "method": "GET",
+      "url": "{{base_url}}/fraud/threshold",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -300,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_fraud_threshold_set",
+      "_type": "request",
+      "parentId": "fld_fraud_detection",
+      "name": "POST /fraud/threshold",
+      "description": "Update the risk score threshold (1-100) that triggers a fraud decline",
+      "method": "POST",
+      "url": "{{base_url}}/fraud/threshold",
+      "headers": [
+        { "id": "hdr_fraud_threshold_ct", "name": "Content-Type", "value": "application/json" }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"threshold\":60}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -400,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_fraud_baseline",
+      "_type": "request",
+      "parentId": "fld_fraud_detection",
+      "name": "GET /fraud/baseline/{payment_token}",
+      "description": "Cached or live-computed behavioral baseline for a payment token",
+      "method": "GET",
+      "url": "{{base_url}}/fraud/baseline/{{payment_token}}",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -500,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+
+    {
+      "_id": "req_fraud_review_queue",
+      "_type": "request",
+      "parentId": "fld_fraud_review_queue",
+      "name": "GET /fraud/review/queue",
+      "description": "All review queue items with pending, approved, and rejected counts",
+      "method": "GET",
+      "url": "{{base_url}}/fraud/review/queue",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -100,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_fraud_review_approve",
+      "_type": "request",
+      "parentId": "fld_fraud_review_queue",
+      "name": "POST /fraud/review/{review_id}/approve",
+      "description": "Approve a queued review item and run it through the issuer pipeline",
+      "method": "POST",
+      "url": "{{base_url}}/fraud/review/{{review_id}}/approve",
+      "headers": [
+        { "id": "hdr_review_approve_ct", "name": "Content-Type", "value": "application/json" }
+      ],
+      "body": { "mimeType": "application/json", "text": "" },
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -200,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_fraud_review_reject",
+      "_type": "request",
+      "parentId": "fld_fraud_review_queue",
+      "name": "POST /fraud/review/{review_id}/reject",
+      "description": "Reject a queued review item, declining the transaction as manual_review_rejected",
+      "method": "POST",
+      "url": "{{base_url}}/fraud/review/{{review_id}}/reject",
+      "headers": [
+        { "id": "hdr_review_reject_ct", "name": "Content-Type", "value": "application/json" }
+      ],
+      "body": { "mimeType": "application/json", "text": "" },
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -300,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+
+    {
+      "_id": "req_merchant_reputation_get",
+      "_type": "request",
+      "parentId": "fld_merchant_reputation",
+      "name": "GET /fraud/merchant/reputation/{merchant_id}",
+      "description": "Reputation record for a single merchant: fraud rate, transaction count, and category",
+      "method": "GET",
+      "url": "{{base_url}}/fraud/merchant/reputation/MID-001",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -100,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_merchant_reputations",
+      "_type": "request",
+      "parentId": "fld_merchant_reputation",
+      "name": "GET /fraud/merchant/reputations",
+      "description": "All merchant reputations with per-category counts and overall fraud rate",
+      "method": "GET",
+      "url": "{{base_url}}/fraud/merchant/reputations",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -200,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+
+    {
+      "_id": "req_issuer_profiles_list",
+      "_type": "request",
+      "parentId": "fld_issuer_profiles",
+      "name": "GET /fraud/issuer/profiles",
+      "description": "All three issuer risk profiles (conservative, balanced, aggressive) and which is active",
+      "method": "GET",
+      "url": "{{base_url}}/fraud/issuer/profiles",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -100,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_issuer_profile_set",
+      "_type": "request",
+      "parentId": "fld_issuer_profiles",
+      "name": "POST /fraud/issuer/profile",
+      "description": "Switch the active issuer risk profile (conservative / balanced / aggressive)",
+      "method": "POST",
+      "url": "{{base_url}}/fraud/issuer/profile",
+      "headers": [
+        { "id": "hdr_issuer_profile_ct", "name": "Content-Type", "value": "application/json" }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"profile_name\":\"balanced\"}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -200,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_issuer_profile_get",
+      "_type": "request",
+      "parentId": "fld_issuer_profiles",
+      "name": "GET /fraud/issuer/profile",
+      "description": "Active issuer risk profile with effective threshold and manual override status",
+      "method": "GET",
+      "url": "{{base_url}}/fraud/issuer/profile",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -300,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+
+    {
+      "_id": "req_learning_enable",
+      "_type": "request",
+      "parentId": "fld_adaptive_learning",
+      "name": "POST /fraud/learning/enable",
+      "description": "Enable adaptive learning — correct/incorrect decisions will auto-adjust the threshold",
+      "method": "POST",
+      "url": "{{base_url}}/fraud/learning/enable",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -100,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_learning_disable",
+      "_type": "request",
+      "parentId": "fld_adaptive_learning",
+      "name": "POST /fraud/learning/disable",
+      "description": "Disable adaptive learning — threshold adjustments stop until re-enabled",
+      "method": "POST",
+      "url": "{{base_url}}/fraud/learning/disable",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -200,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_learning_summary",
+      "_type": "request",
+      "parentId": "fld_adaptive_learning",
+      "name": "GET /fraud/learning/summary",
+      "description": "Accuracy rate, total decisions, threshold adjustment count, and current trend",
+      "method": "GET",
+      "url": "{{base_url}}/fraud/learning/summary",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -300,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_learning_log",
+      "_type": "request",
+      "parentId": "fld_adaptive_learning",
+      "name": "GET /fraud/learning/log",
+      "description": "Full event log of all correct/incorrect decisions and threshold adjustments",
+      "method": "GET",
+      "url": "{{base_url}}/fraud/learning/log",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -400,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+
+    {
+      "_id": "req_health",
+      "_type": "request",
+      "parentId": "fld_health",
+      "name": "GET /health",
+      "description": "Server health check; returns status, service name, and version",
+      "method": "GET",
+      "url": "{{base_url}}/health",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -100,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+
+    {
+      "_id": "req_uc1",
+      "_type": "request",
+      "parentId": "fld_use_cases",
+      "name": "UC1 - Declined Insufficient Funds",
+      "description": "Expect declined, response_code 51",
+      "method": "POST",
+      "url": "{{base_url}}/transactions/authorize",
+      "headers": [
+        { "id": "hdr_uc1_ct", "name": "Content-Type", "value": "application/json" }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"payment_token\":\"4111110000001001\",\"merchant_id\":\"MID-001\",\"amount\":9999.00}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -100,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_uc2",
+      "_type": "request",
+      "parentId": "fld_use_cases",
+      "name": "UC2 - Partial Authorization",
+      "description": "Bob has $2500 limit, expect partial_auth true",
+      "method": "POST",
+      "url": "{{base_url}}/transactions/authorize",
+      "headers": [
+        { "id": "hdr_uc2_ct", "name": "Content-Type", "value": "application/json" }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"payment_token\":\"4222220000001002\",\"merchant_id\":\"MID-001\",\"amount\":2800.00}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -200,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_uc3",
+      "_type": "request",
+      "parentId": "fld_use_cases",
+      "name": "UC3 - Void Transaction",
+      "description": "Void instead of capture, credit restored",
+      "method": "POST",
+      "url": "{{base_url}}/transactions/{{transaction_id}}/void",
+      "headers": [
+        { "id": "hdr_uc3_ct", "name": "Content-Type", "value": "application/json" }
+      ],
+      "body": { "mimeType": "application/json", "text": "" },
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -300,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_uc4a",
+      "_type": "request",
+      "parentId": "fld_use_cases",
+      "name": "UC4 - Inject Fraud Consumer",
+      "description": "Step 1 of fraud use case",
+      "method": "POST",
+      "url": "{{base_url}}/fraud/consumer/inject",
+      "headers": [
+        { "id": "hdr_uc4a_ct", "name": "Content-Type", "value": "application/json" }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"fraud_profile\":\"large_amounts\"}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -400,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_uc4b",
+      "_type": "request",
+      "parentId": "fld_use_cases",
+      "name": "UC4 - Attempt Fraud",
+      "description": "Step 2 of fraud use case, expect blocked",
+      "method": "POST",
+      "url": "{{base_url}}/fraud/consumer/attempt",
+      "headers": [
+        { "id": "hdr_uc4b_ct", "name": "Content-Type", "value": "application/json" }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"fraudulent_consumer_id\":\"{{fraudulent_consumer_id}}\",\"merchant_id\":\"MID-001\"}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -500,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_uc5",
+      "_type": "request",
+      "parentId": "fld_use_cases",
+      "name": "UC5 - Set High Threshold",
+      "description": "Let fraud slip through for testing",
+      "method": "POST",
+      "url": "{{base_url}}/fraud/threshold",
+      "headers": [
+        { "id": "hdr_uc5_ct", "name": "Content-Type", "value": "application/json" }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"threshold\":90}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -600,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_uc6",
+      "_type": "request",
+      "parentId": "fld_use_cases",
+      "name": "UC6 - Set Low Threshold for Review",
+      "description": "Force transactions into review queue",
+      "method": "POST",
+      "url": "{{base_url}}/fraud/threshold",
+      "headers": [
+        { "id": "hdr_uc6_ct", "name": "Content-Type", "value": "application/json" }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"threshold\":35}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -700,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_uc7",
+      "_type": "request",
+      "parentId": "fld_use_cases",
+      "name": "UC7 - Open Dispute",
+      "description": "Dispute a settled transaction",
+      "method": "POST",
+      "url": "{{base_url}}/disputes/{{transaction_id}}",
+      "headers": [
+        { "id": "hdr_uc7_ct", "name": "Content-Type", "value": "application/json" }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"reason\":\"Item never received\"}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -800,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_uc8",
+      "_type": "request",
+      "parentId": "fld_use_cases",
+      "name": "UC8 - Auto Game Loop",
+      "description": "Auto run 5 full transaction rounds",
+      "method": "POST",
+      "url": "{{base_url}}/game/loop/run",
+      "headers": [
+        { "id": "hdr_uc8_ct", "name": "Content-Type", "value": "application/json" }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"rounds\":5,\"speed\":\"fast\"}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -900,
+      "created": 1749340800000,
+      "modified": 1749340800000
+    },
+    {
+      "_id": "req_uc9",
+      "_type": "request",
+      "parentId": "fld_use_cases",
+      "name": "UC9 - High Risk Merchant",
+      "description": "MID-003 Lucky Strike Casino MCC 7995, expect high_risk_mcc signal",
+      "method": "POST",
+      "url": "{{base_url}}/transactions/authorize",
+      "headers": [
+        { "id": "hdr_uc9_ct", "name": "Content-Type", "value": "application/json" }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"payment_token\":\"4111110000001001\",\"merchant_id\":\"MID-003\",\"amount\":100.00}"
+      },
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": -1000,
+      "created": 1749340800000,
+      "modified": 1749340800000
     }
   ]
 }
